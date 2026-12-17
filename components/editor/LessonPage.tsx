@@ -1,7 +1,6 @@
 "use client";
-import { useState } from "react";
+import { useBlockDrag } from "@/hooks/useBlockDrag";
 import NodeTitleInput from "@/components/ui/NodeTitleInput";
-import { BLOCK_DRAG_TYPE } from "./BlockActions";
 import type { PageNode } from "@/types/workspace";
 import { useWorkspace } from "@/hooks/useWorkspace";
 import BackButton from "@/components/workspace/BackButton";
@@ -12,10 +11,11 @@ import InsertButtons from "./InsertButtons";
 export default function LessonPage({ page }: { page: PageNode }) {
   const s = useWorkspace(),
     edit = s.mode === "edit";
-  const [dropTarget, setDropTarget] = useState<{
-    id: string;
-    after: boolean;
-  } | null>(null);
+  const { stack, target: dropTarget } = useBlockDrag(
+    s,
+    page.id,
+    edit && !!page.blocks,
+  );
   if (!page.blocks)
     return (
       <div className="empty-box">
@@ -89,7 +89,7 @@ export default function LessonPage({ page }: { page: PageNode }) {
           </>
         )}
       </div>
-      <div className="blocks-stack" onDragEnd={() => setDropTarget(null)}>
+      <div className="blocks-stack" ref={stack}>
         {page.blocks.map((b, index) => (
           <div
             key={b.id}
@@ -109,42 +109,6 @@ export default function LessonPage({ page }: { page: PageNode }) {
             onFocusCapture={() => {
               if (edit && s.canEdit && s.activeBlockId !== b.id)
                 s.setActiveBlock(b.id);
-            }}
-            onDragOver={(e) => {
-              if (
-                !edit ||
-                !s.canEdit ||
-                !Array.from(e.dataTransfer.types).includes(BLOCK_DRAG_TYPE)
-              )
-                return;
-              e.preventDefault();
-              e.stopPropagation();
-              e.dataTransfer.dropEffect = "move";
-              const r = e.currentTarget.getBoundingClientRect();
-              const after = e.clientY >= r.top + r.height / 2;
-              setDropTarget((old) =>
-                old?.id === b.id && old.after === after
-                  ? old
-                  : { id: b.id, after },
-              );
-            }}
-            onDragLeave={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget as Node))
-                setDropTarget((old) => (old?.id === b.id ? null : old));
-            }}
-            onDrop={(e) => {
-              if (!Array.from(e.dataTransfer.types).includes(BLOCK_DRAG_TYPE))
-                return;
-              e.preventDefault();
-              e.stopPropagation();
-              setDropTarget(null);
-              if (!edit || !s.canEdit) return;
-              const r = e.currentTarget.getBoundingClientRect();
-              s.reorderBlock(
-                e.dataTransfer.getData(BLOCK_DRAG_TYPE),
-                b.id,
-                e.clientY >= r.top + r.height / 2,
-              );
             }}
           >
             {b.type === "text" ? (
