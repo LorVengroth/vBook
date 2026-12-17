@@ -163,6 +163,7 @@ export class WorkspaceStorage {
     meta: LocalMeta | null,
     batch: Map<string, PageSnapshot>,
     live: Set<string>,
+    invalidate = new Set<string>(),
   ) {
     const tx = this.database.transaction(
         ["meta", "pages", "images"],
@@ -182,7 +183,7 @@ export class WorkspaceStorage {
       // Only structural metadata changes require scanning deleted page keys.
       if (meta)
         for (const k of await req(ps.getAllKeys())) {
-          if (live.has(String(k))) continue;
+          if (live.has(String(k)) && !invalidate.has(String(k))) continue;
           const old: StoredPage | undefined = await req(ps.get(k));
           for (const b of old?.blocks || [])
             if ("localImage" in b) ims.delete(b.localImage);
@@ -238,6 +239,29 @@ export class WorkspaceStorage {
           throw this.failure;
         }
       });
+    this.chain = next;
+    return next;
+  }
+  /** Apply a verified newer index atomically and evict stale clean page/image caches. */
+  async adoptRemote(
+    meta: LocalMeta,
+    live: Set<string>,
+    invalidate: Set<string>,
+  ) {
+    await this.flush();
+    if (this.drafts.size)
+      throw Error("Local page edits exist; pull cancelled.");
+    const next = this.chain.then(async () => {
+      this.notify("Saving…");
+      try {
+        await this.write(meta, new Map(), live, invalidate);
+        this.liveKeys = new Set(live);
+        this.notify("Saved");
+      } catch (e) {
+        this.notify("Save failed", e instanceof Error ? e.message : String(e));
+        throw e;
+      }
+    });
     this.chain = next;
     return next;
   }
