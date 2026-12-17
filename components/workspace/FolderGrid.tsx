@@ -2,95 +2,75 @@
 import { useWorkspace } from "@/hooks/useWorkspace";
 import type { WorkspaceNode } from "@/types/workspace";
 import { Icon } from "@/components/ui/Icon";
+
 export default function FolderGrid({ items }: { items: WorkspaceNode[] }) {
   const s = useWorkspace();
+  const sections = [
+    { title: "Folders", items: items.filter((item) => item.type === "folder") },
+    { title: "Pages", items: items.filter((item) => item.type === "page") },
+  ];
+
   return (
-    <div className="folder-grid">
-      {items.map((item) => {
-        const f = item.type === "folder",
-          count = f
-            ? item.children.length
-            : (item.blocks?.length ?? item.blockCount ?? 0);
-        return (
-          <div
-            className="folder-card"
-            key={item.id}
-            onClick={() => s.selectNode(item.id)}
+    <div className="overview-sections">
+      {sections
+        .filter((section) => section.items.length > 0)
+        .map((section) => (
+          <section
+            className="overview-section"
+            key={section.title}
+            aria-label={section.title}
           >
-            <div
-              style={{
-                display: "flex",
-                alignItems: "flex-start",
-                gap: 10,
-                minWidth: 0,
-              }}
-            >
-              <div
-                style={{
-                  width: 34,
-                  height: 34,
-                  borderRadius: 8,
-                  background: f
-                    ? "rgba(245,158,11,0.12)"
-                    : "rgba(14,165,233,0.12)",
-                  border:
-                    "1px solid " +
-                    (f ? "rgba(245,158,11,0.25)" : "rgba(56,189,248,0.25)"),
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  flexShrink: 0,
-                }}
-              >
-                <Icon
-                  name={f ? "folder" : "page"}
-                  size={16}
-                  color={f ? "#fbbf24" : "#38bdf8"}
-                />
-              </div>
-              <div style={{ minWidth: 0 }}>
-                <div
-                  style={{
-                    fontSize: "13.5px",
-                    fontWeight: 600,
-                    color: "#f1f5f9",
-                    whiteSpace: "nowrap",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                  }}
-                >
-                  {item.title}
-                </div>
-                <div
-                  style={{
-                    fontSize: 11,
-                    color: "#64748b",
-                    marginTop: 3,
-                    whiteSpace: "nowrap",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                  }}
-                >
-                  {f
-                    ? "Folder · " + count + " item" + (count === 1 ? "" : "s")
-                    : item.subtitle ||
-                      "Lesson Page · " +
-                        count +
-                        " block" +
-                        (count === 1 ? "" : "s")}
-                </div>
-              </div>
+            <h2 className="overview-section-heading">
+              {section.title}
+              <span>{section.items.length}</span>
+            </h2>
+            <div className="folder-grid">
+              {section.items.map((item) => {
+                const folder = item.type === "folder";
+                const count = folder
+                  ? item.children.length
+                  : (item.blocks?.length ?? item.blockCount ?? 0);
+                const detail = folder
+                  ? count + " item" + (count === 1 ? "" : "s")
+                  : item.subtitle ||
+                    count + " block" + (count === 1 ? "" : "s");
+                return (
+                  <button
+                    type="button"
+                    className="folder-card"
+                    key={item.id}
+                    title={item.title + " — " + detail}
+                    disabled={!s.canEdit}
+                    onClick={() => s.selectNode(item.id)}
+                  >
+                    <span
+                      className={
+                        "overview-card-icon" +
+                        (folder ? " is-folder" : " is-page")
+                      }
+                    >
+                      <Icon
+                        name={folder ? "folder" : "page"}
+                        size={19}
+                        stroke={2.2}
+                      />
+                    </span>
+                    <span className="overview-card-text">
+                      <span className="overview-card-title">{item.title}</span>
+                      <span className="overview-card-detail">{detail}</span>
+                    </span>
+                    <Icon
+                      name="right"
+                      className="overview-card-arrow"
+                      size={14}
+                      stroke={2.3}
+                    />
+                  </button>
+                );
+              })}
             </div>
-            <Icon
-              name="right"
-              size={15}
-              color="#475569"
-              stroke={2.3}
-              style={{ marginTop: 4 }}
-            />
-          </div>
-        );
-      })}
+          </section>
+        ))}
     </div>
   );
 }
