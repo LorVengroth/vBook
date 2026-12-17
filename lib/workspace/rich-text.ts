@@ -89,6 +89,11 @@ export function safeRichHTML(html: string): string {
         if (!/^(https?:\/\/|mailto:|#)/i.test(attr.value.trim()))
           el.removeAttribute(attr.name);
       } else if (
+        (name === "start" && el.tagName === "OL") ||
+        (name === "value" && el.tagName === "LI")
+      ) {
+        if (!/^-?\d+$/.test(attr.value)) el.removeAttribute(attr.name);
+      } else if (
         ![
           "color",
           "size",
@@ -107,4 +112,39 @@ export function safeRichHTML(html: string): string {
     }
   }
   return template.innerHTML;
+}
+
+export type ListStyle =
+  | "disc"
+  | "circle"
+  | "square"
+  | "decimal"
+  | "lower-alpha"
+  | "upper-alpha"
+  | "lower-roman"
+  | "upper-roman"
+  | "none";
+
+export function rangeInEditor(editor: HTMLElement): Range | null {
+  const selection = window.getSelection();
+  if (!selection?.rangeCount) return null;
+  const r = selection.getRangeAt(0);
+  return editor.contains(r.startContainer) && editor.contains(r.endContainer)
+    ? r
+    : null;
+}
+
+export function selectionLists(
+  editor: HTMLElement,
+  range: Range,
+): HTMLElement[] {
+  return Array.from(editor.querySelectorAll<HTMLElement>("ul,ol")).filter(
+    (list) => {
+      return (
+        list.contains(range.startContainer) ||
+        list.contains(range.endContainer) ||
+        (!range.collapsed && range.intersectsNode(list))
+      );
+    },
+  );
 }
