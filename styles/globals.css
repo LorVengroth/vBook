@@ -2001,3 +2001,21 @@
   .text-note-block .block-actions { gap: 2px; }
   .text-note-block .block-act-btn { padding: 4px; }
 }
+
+/* Inline text colors, background highlights, and list styles. */
+.highlight-symbol {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  color: #e2e8f0;
+  border-bottom: 3px solid #fbbf24;
+  padding: 0 2px 1px;
+}
+.highlight-swatch, .highlight-custom { border-radius: 5px; }
+.clear-highlight { width: 18px; height: 18px; font-size: 17px; padding: 0; color: #94a3b8; }
+.clear-highlight:hover { color: #f3f5fb; background: #334155; }
+.tool-select.styled-dropdown-trigger.list-style-trigger { padding: 3px 5px; margin-left: 1px; min-width: 53px; }
+.swatch:focus-visible, .fmt-cmd-btn:focus-visible, .custom-swatch-label:focus-within {
+  outline: 1px solid #a5b4fc;
+  outline-offset: 2px;
+}
