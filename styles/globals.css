@@ -2296,7 +2296,7 @@
 }
 @supports ((backdrop-filter: blur(22px)) or (-webkit-backdrop-filter: blur(22px))) {
   .vscode-box {
-    background: rgba(30, 41, 59, 0.72);
+    background: rgba(30, 41, 59, 0.50);
     -webkit-backdrop-filter: blur(22px);
     backdrop-filter: blur(22px);
   }
