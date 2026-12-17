@@ -20,6 +20,8 @@ export function safeRichHTML(html: string): string {
     "UL",
     "OL",
     "LI",
+    "DETAILS",
+    "SUMMARY",
     "PRE",
     "CODE",
     "BLOCKQUOTE",
@@ -88,6 +90,19 @@ export function safeRichHTML(html: string): string {
       } else if (name === "href" && el.tagName === "A") {
         if (!/^(https?:\/\/|mailto:|#)/i.test(attr.value.trim()))
           el.removeAttribute(attr.name);
+      } else if (name === "open" && el.tagName === "DETAILS") {
+        el.setAttribute("open", "");
+      } else if (
+        (name === "data-vbook-main" || name === "data-vbook-toggle-item") &&
+        el.tagName === "LI"
+      ) {
+        if (attr.value !== "true") el.removeAttribute(name);
+      } else if (
+        name === "data-vbook-toggle-body" &&
+        el.tagName === "DIV" &&
+        el.parentElement?.tagName === "DETAILS"
+      ) {
+        if (attr.value !== "true") el.removeAttribute(name);
       } else if (
         (name === "start" && el.tagName === "OL") ||
         (name === "value" && el.tagName === "LI")
@@ -123,6 +138,10 @@ export type ListStyle =
   | "upper-alpha"
   | "lower-roman"
   | "upper-roman"
+  | "main"
+  | "toggle"
+  | "indent"
+  | "outdent"
   | "none";
 
 export function rangeInEditor(editor: HTMLElement): Range | null {
