@@ -28,6 +28,8 @@ const sizes = [
   ["26px", "Heading (26px)"],
 ] as const;
 const lists: readonly (readonly [ListStyle, string])[] = [
+  ["main", "◆ Main point"],
+  ["toggle", "▸ Toggle main point"],
   ["disc", "• Bullet"],
   ["circle", "◦ Circle"],
   ["square", "▪ Square"],
@@ -36,6 +38,8 @@ const lists: readonly (readonly [ListStyle, string])[] = [
   ["upper-alpha", "A. Uppercase"],
   ["lower-roman", "i. Roman"],
   ["upper-roman", "I. Roman"],
+  ["indent", "Indent (Tab)"],
+  ["outdent", "Outdent (Shift+Tab)"],
   ["none", "Remove list"],
 ];
 export default function FormattingToolbar() {
