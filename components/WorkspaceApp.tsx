@@ -43,7 +43,12 @@ export default function WorkspaceApp() {
     const hidden = () => {
       if (document.visibilityState === "hidden" && store.ready)
         void store.storage.flush().catch(() => {});
+      else if (document.visibilityState === "visible") void store.pullLatest();
     };
+    const focus = () => void store.pullLatest();
+    const poll = setInterval(() => {
+      if (document.visibilityState === "visible") void store.pullLatest();
+    }, 60000);
     const paste = (e: ClipboardEvent) => {
       if (
         !store.canEdit ||
@@ -65,10 +70,15 @@ export default function WorkspaceApp() {
     window.addEventListener("beforeunload", unload);
     document.addEventListener("visibilitychange", hidden);
     window.addEventListener("paste", paste);
+    window.addEventListener("focus", focus);
+    window.addEventListener("online", focus);
     return () => {
       window.removeEventListener("beforeunload", unload);
       document.removeEventListener("visibilitychange", hidden);
       window.removeEventListener("paste", paste);
+      window.removeEventListener("focus", focus);
+      window.removeEventListener("online", focus);
+      clearInterval(poll);
       void store.dispose();
     };
   }, [store]);
