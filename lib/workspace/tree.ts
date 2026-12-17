@@ -303,6 +303,8 @@ export function validateIndex(
   if (
     idx?.format !== FORMAT ||
     !KEY_RE.test(idx.revision || "") ||
+    (idx.generation !== undefined &&
+      (!Number.isSafeInteger(idx.generation) || idx.generation < 1)) ||
     !Array.isArray(idx.notespaces) ||
     !idx.notespaces.length
   )
