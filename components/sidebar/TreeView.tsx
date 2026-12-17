@@ -4,29 +4,51 @@ import type { WorkspaceController } from "@/lib/workspace/controller";
 import { matches } from "@/lib/workspace/tree";
 import type { WorkspaceNode } from "@/types/workspace";
 import { Icon } from "@/components/ui/Icon";
+import { useTreeDrag } from "@/hooks/useTreeDrag";
+type DragState = ReturnType<typeof useTreeDrag>;
 function TreeNode({
   node,
   depth,
   store: s,
+  drag,
+  enabled,
 }: {
   node: WorkspaceNode;
   depth: number;
   store: WorkspaceController;
+  drag: DragState;
+  enabled: boolean;
 }) {
   const isFolder = node.type === "folder",
-    expanded = !!s.search || (isFolder && node.expanded),
-    active = s.view === "workspace" && node.id === s.activeNodeId;
+    expanded =
+      !!s.search ||
+      (isFolder && (node.expanded || drag.hoverExpanded.has(node.id))),
+    active = s.view === "workspace" && node.id === s.activeNodeId,
+    destination = drag.target?.parentId === node.id ? drag.target : null;
   return (
     <div>
       <div
         className={
           "tree-row" +
-          (active ? (isFolder ? " active-folder" : " active-page") : "")
+          (active ? (isFolder ? " active-folder" : " active-page") : "") +
+          (drag.source === node.id ? " tree-drag-source" : "") +
+          (destination
+            ? destination.error
+              ? " tree-drop-invalid"
+              : " tree-drop-target"
+            : "")
         }
         style={{ paddingLeft: depth * 14 + 8 }}
-        title={node.title}
+        data-tree-node-id={node.id}
+        data-tree-kind={node.type}
+        title={destination?.error || node.title}
       >
-        <div className="tree-row-left" onClick={() => s.selectNode(node.id)}>
+        <div
+          className="tree-row-left"
+          draggable={enabled}
+          data-tree-drag-id={node.id}
+          onClick={() => s.selectNode(node.id)}
+        >
           {isFolder ? (
             <button
               type="button"
@@ -101,7 +123,14 @@ function TreeNode({
           {node.children
             .filter((n) => matches(n, s.search.trim()))
             .map((n) => (
-              <TreeNode key={n.id} node={n} depth={depth + 1} store={s} />
+              <TreeNode
+                key={n.id}
+                node={n}
+                depth={depth + 1}
+                store={s}
+                drag={drag}
+                enabled={enabled}
+              />
             ))}
         </div>
       )}
@@ -111,11 +140,21 @@ function TreeNode({
 export default function TreeView() {
   const s = useWorkspace(),
     filtered = s.tree.filter((n) => matches(n, s.search.trim()));
+  const enabled = s.canEdit && !s.dialog && !s.search.trim() && !s.rail;
+  const drag = useTreeDrag(s, enabled, s.activeNotespaceId);
+  const rootTarget = drag.target?.parentId === null ? drag.target : null;
   return (
-    <div id="tree-container" className="tree-container">
+    <div id="tree-container" ref={drag.root} className="tree-container">
       {filtered.length ? (
         filtered.map((n) => (
-          <TreeNode key={n.id} node={n} depth={0} store={s} />
+          <TreeNode
+            key={n.id}
+            node={n}
+            depth={0}
+            store={s}
+            drag={drag}
+            enabled={enabled}
+          />
         ))
       ) : (
         <div
@@ -127,6 +166,23 @@ export default function TreeView() {
           }}
         >
           {s.loading ? "Loading…" : "No matching folders or pages found."}
+        </div>
+      )}
+      {drag.source && (
+        <div
+          data-tree-root-drop
+          className={
+            "tree-root-drop" +
+            (rootTarget
+              ? rootTarget.error
+                ? " tree-drop-invalid"
+                : " tree-drop-target"
+              : "")
+          }
+          title={rootTarget?.error || "Move to Notespace root"}
+        >
+          <Icon name="folder" size={13} />
+          Drop here to move to root
         </div>
       )}
     </div>
