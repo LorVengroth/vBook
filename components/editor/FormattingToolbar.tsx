@@ -2,6 +2,7 @@
 import { useWorkspace } from "@/hooks/useWorkspace";
 import { Icon } from "@/components/ui/Icon";
 import InsertButtons from "./InsertButtons";
+import StyledDropdown from "@/components/ui/StyledDropdown";
 const swatches = [
   ["Slate", "#e2e8f0"],
   ["Indigo", "#818cf8"],
@@ -15,7 +16,7 @@ const sizes = [
   ["16px", "Normal (16px)"],
   ["20px", "Large (20px)"],
   ["26px", "Heading (26px)"],
-];
+] as const;
 export default function FormattingToolbar() {
   const s = useWorkspace(),
     p = s.activePage;
@@ -34,18 +35,15 @@ export default function FormattingToolbar() {
       <div className="tool-pill">
         <Icon name="size" size={13} stroke={2.4} color="#818cf8" />
         <span>Size:</span>
-        <select
+        <StyledDropdown
           id="toolbar-font-size"
           className="tool-select"
-          value={size}
-          onChange={(e) => s.applyStyle("fontSize", e.target.value)}
-        >
-          {sizes.map(([val, label]) => (
-            <option key={val} value={val} style={{ background: "#0f172a" }}>
-              {label}
-            </option>
-          ))}
-        </select>
+          label="Text size"
+          value={size || "16px"}
+          options={sizes}
+          disabled={!s.canEdit}
+          onChange={(value) => s.applyStyle("fontSize", value)}
+        />
       </div>
       <div className="tool-pill">
         <Icon name="palette" size={13} stroke={2.4} color="#818cf8" />
