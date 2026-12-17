@@ -2382,3 +2382,45 @@
   box-shadow: 70px 92px 0 -76px rgba(37, 99, 235, 0.4);
 }
 
+/* vBook V4 — One fixed-in-place glass background per lesson.
+   No circles attached to individual Code Boxes. */
+.block-item:has(> .vscode-box)::before,
+.block-item:has(> .vscode-box)::after {
+  content: none !important;
+  display: none !important;
+}
+
+/* The workspace is itself the scrolling element. "scroll" attachment
+   fixes its background to the viewport of that element, while the lesson
+   content scrolls over it. (Do not use "local", which scrolls with content.) */
+.workspace-scroll:has(> .page-canvas .blocks-stack) {
+  --vbook-purple-radius: clamp(66px, 10vw, 130px);
+  --vbook-teal-radius: clamp(56px, 8vw, 105px);
+  --vbook-blue-radius: clamp(42px, 6.5vw, 78px);
+
+  background-color: var(--bg-canvas);
+  background-image:
+    radial-gradient(
+      circle var(--vbook-purple-radius) at 88% 24%,
+      rgba(79, 70, 229, 0.58) 0 99%,
+      transparent 100%
+    ),
+    radial-gradient(
+      circle var(--vbook-teal-radius) at 12% 67%,
+      rgba(13, 148, 136, 0.46) 0 99%,
+      transparent 100%
+    ),
+    radial-gradient(
+      circle var(--vbook-blue-radius) at 83% 84%,
+      rgba(37, 99, 235, 0.4) 0 99%,
+      transparent 100%
+    );
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  background-attachment: scroll;
+}
+
+/* Keep the same code-box glass material, backdrop blur and editing controls.
+   The three circles are CSS backgrounds, so they cannot block any click.
+   Folder / Notespace overview and Sync view are intentionally unchanged. */
+
