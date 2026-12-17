@@ -5,6 +5,7 @@ import { highlightVSCodeSyntax } from "@/lib/workspace/highlight";
 import { useWorkspace } from "@/hooks/useWorkspace";
 import { Icon } from "@/components/ui/Icon";
 import BlockActions from "./BlockActions";
+import StyledDropdown from "@/components/ui/StyledDropdown";
 const languages = [
   ["java", "Java / Spring"],
   ["typescript", "TypeScript / Next.js"],
@@ -16,7 +17,7 @@ const languages = [
   ["json", "JSON"],
   ["xml", "HTML / XML"],
   ["css", "CSS"],
-];
+] as const;
 export default function CodeBlock({
   block,
   index,
@@ -65,20 +66,16 @@ export default function CodeBlock({
           </div>
           <div className="vscode-right">
             {edit ? (
-              <select
+              <StyledDropdown
                 className="vscode-lang-sel"
-                disabled={!s.canEdit}
+                label="Code language"
                 value={lang}
-                onChange={(e) =>
-                  s.updateBlock(block.id, { language: e.target.value })
+                options={languages}
+                disabled={!s.canEdit}
+                onChange={(value) =>
+                  s.updateBlock(block.id, { language: value })
                 }
-              >
-                {languages.map(([v, l]) => (
-                  <option key={v} value={v} style={{ background: "#1e1e1e" }}>
-                    {l}
-                  </option>
-                ))}
-              </select>
+              />
             ) : (
               <span className="vscode-lang-tag">{lang}</span>
             )}
