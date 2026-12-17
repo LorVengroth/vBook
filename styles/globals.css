@@ -2222,3 +2222,130 @@
   .overview-card-arrow { width: 12px; }
 }
 
+/* vBook V4 — Matte Frosted Glass code editor (no glow). */
+.block-item:has(> .vscode-box) {
+  isolation: isolate;
+}
+
+/* Matte geometric circles BEHIND the glass, never over the code or controls.
+   Percentage-based sizes keep short snippets and mobile layouts compact. */
+.block-item:has(> .vscode-box)::before,
+.block-item:has(> .vscode-box)::after {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: 50%;
+  aspect-ratio: 1;
+  right: 0;
+}
+.block-item:has(> .vscode-box)::before {
+  top: -12px;
+  height: min(240px, 65%);
+  max-width: 48%;
+  background: rgba(79, 70, 229, 0.58);
+  /* A smaller quiet blue circle, with no blur/glow outside the glass. */
+  box-shadow: -70px 92px 0 -76px rgba(37, 99, 235, 0.4);
+}
+.block-item:has(> .vscode-box)::after {
+  bottom: 12px;
+  height: min(195px, 48%);
+  max-width: 40%;
+  background: rgba(13, 148, 136, 0.46);
+}
+.block-item:has(> .vscode-box) > .block-actions {
+  position: relative;
+  z-index: 2;
+}
+
+/* A visible portion of the circles can sit outside the code panel
+   on wide screens. Keep them within the available canvas at smaller sizes. */
+@media (min-width: 1350px) {
+  .block-item:has(> .vscode-box)::before { right: -42px; }
+  .block-item:has(> .vscode-box)::after { right: -32px; }
+}
+@media (min-width: 1550px) {
+  .block-item:has(> .vscode-box)::before { right: -55px; }
+  .block-item:has(> .vscode-box)::after { right: -42px; }
+}
+@media (max-width: 1020px) {
+  .block-item:has(> .vscode-box)::before { height: min(170px, 65%); }
+  .block-item:has(> .vscode-box)::after { height: min(145px, 48%); }
+}
+@media (max-width: 767px) {
+  .block-item:has(> .vscode-box)::before {
+    top: 0;
+    right: 0;
+    height: min(132px, 65%);
+  }
+  .block-item:has(> .vscode-box)::after {
+    bottom: 8px;
+    right: 0;
+    height: min(108px, 48%);
+  }
+}
+
+/* Dark, frosted surface with a quiet border, no luminous shadow. */
+.vscode-box {
+  position: relative;
+  z-index: 1;
+  background: rgba(24, 36, 54, 0.94);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  border-radius: 13px;
+  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.12);
+}
+@supports ((backdrop-filter: blur(22px)) or (-webkit-backdrop-filter: blur(22px))) {
+  .vscode-box {
+    background: rgba(30, 41, 59, 0.72);
+    -webkit-backdrop-filter: blur(22px);
+    backdrop-filter: blur(22px);
+  }
+}
+
+/* Make every editor layer transparent so the frosted circles show through. */
+.vscode-box .vscode-body,
+.vscode-box .vscode-stage,
+.vscode-box .vscode-pre {
+  background: transparent;
+}
+.vscode-box .vscode-top {
+  background: rgba(148, 163, 184, 0.10);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.17);
+}
+.vscode-box .vscode-gutter {
+  background: rgba(15, 23, 42, 0.13);
+  border-right: 1px solid rgba(148, 163, 184, 0.16);
+  color: #94a3b8;
+}
+.vscode-box .vscode-file-text {
+  color: #e2e8f0;
+}
+.vscode-box .vscode-file-input,
+.vscode-box .vscode-lang-sel,
+.vscode-box .vscode-lang-tag {
+  background: rgba(15, 23, 42, 0.35);
+  border-color: rgba(148, 163, 184, 0.20);
+}
+.vscode-box .vscode-file-input { color: #e2e8f0; }
+.vscode-box .vscode-file-input:focus {
+  border-color: rgba(129, 140, 248, 0.7);
+}
+.vscode-box .vscode-lang-sel { color: #93c5fd; }
+.vscode-box .vscode-lang-tag { color: #5eead4; }
+.vscode-box .vscode-copy-btn {
+  color: #e2e8f0;
+  background: rgba(148, 163, 184, 0.13);
+  border-color: rgba(148, 163, 184, 0.23);
+}
+.vscode-box .vscode-copy-btn:hover {
+  background: rgba(148, 163, 184, 0.21);
+}
+.vscode-box .vscode-ta {
+  caret-color: #e2e8f0;
+}
+.vscode-box .vscode-ta::selection {
+  background-color: rgba(99, 102, 241, 0.34);
+}
+/* Preserve the regular syntax palette. Slightly raise comment contrast. */
+.vscode-box .tok-comment { color: #8bb378; }
+
