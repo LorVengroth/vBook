@@ -1,6 +1,7 @@
 "use client";
 import { useWorkspace } from "@/hooks/useWorkspace";
 import { Icon } from "@/components/ui/Icon";
+export const BLOCK_DRAG_TYPE = "application/x-vbook-block";
 export default function BlockActions({
   id,
   index,
@@ -20,8 +21,27 @@ export default function BlockActions({
     <>
       <button
         type="button"
+        className="block-act-btn block-drag-handle"
+        draggable={s.canEdit}
+        disabled={!s.canEdit || total < 2}
+        title="Drag to reorder"
+        aria-label="Drag to reorder"
+        onClick={() => s.setActiveBlock(id)}
+        onDragStart={(e) => {
+          if (!s.canEdit || total < 2) {
+            e.preventDefault();
+            return;
+          }
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData(BLOCK_DRAG_TYPE, id);
+        }}
+      >
+        <span className="block-grip" aria-hidden="true" />
+      </button>
+      <button
+        type="button"
         className="block-act-btn"
-        disabled={index === 0}
+        disabled={!s.canEdit || index === 0}
         onClick={() => s.moveBlock(id, -1)}
         title="Move Up"
       >
@@ -30,7 +50,7 @@ export default function BlockActions({
       <button
         type="button"
         className="block-act-btn"
-        disabled={index === total - 1}
+        disabled={!s.canEdit || index === total - 1}
         onClick={() => s.moveBlock(id, 1)}
         title="Move Down"
       >
@@ -39,6 +59,7 @@ export default function BlockActions({
       <button
         type="button"
         className="block-act-btn danger"
+        disabled={!s.canEdit}
         onClick={() => s.removeBlock(id)}
         title={image ? "Delete Image" : "Delete Block"}
       >
