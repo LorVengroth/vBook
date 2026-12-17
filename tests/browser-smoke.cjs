@@ -684,6 +684,146 @@ let server, browser;
     2,
   );
   console.log("Initial sync passed", files.size);
+  // Native mouse drag transfers the original node object, preserving storage keys.
+  async function parentName(name) {
+    return treeRow(name).evaluate((el) => {
+      const container = el.parentElement.parentElement;
+      return container.id === "tree-container"
+        ? null
+        : container.parentElement.firstElementChild.querySelector(
+            ".tree-title-text",
+          ).textContent;
+    });
+  }
+  async function dragInto(name, destination) {
+    await treeRow(name)
+      .locator(".tree-row-left")
+      .dragTo(treeRow(destination), {
+        targetPosition: { x: 75, y: 12 },
+      });
+    await saved();
+  }
+  async function dragToRoot(name) {
+    const handle = treeRow(name).locator(".tree-row-left");
+    await handle.scrollIntoViewIfNeeded();
+    const box = await handle.boundingBox();
+    await page.mouse.move(
+      box.x + Math.min(70, box.width / 2),
+      box.y + box.height / 2,
+    );
+    await page.mouse.down();
+    await page.mouse.move(
+      box.x + Math.min(70, box.width / 2) + 4,
+      box.y + box.height / 2 + 12,
+      { steps: 5 },
+    );
+    const rootDrop = page.locator("[data-tree-root-drop]");
+    await rootDrop.waitFor();
+    const targetBox = await rootDrop.boundingBox();
+    await page.mouse.move(
+      targetBox.x + targetBox.width / 2,
+      targetBox.y + targetBox.height / 2,
+      { steps: 8 },
+    );
+    await page.mouse.move(
+      targetBox.x + targetBox.width / 2 + 1,
+      targetBox.y + targetBox.height / 2,
+    );
+    await page.mouse.up();
+    await saved();
+    assert.equal(await parentName(name), null);
+  }
+  const beforeTree = remote.notespaces.find(
+    (ns) => ns.name === "QA Notespace",
+  ).treeData;
+  const lookup = (nodes, name) => {
+    for (const node of nodes) {
+      if (node.title === name) return node;
+      if (node.type === "folder") {
+        const child = lookup(node.children, name);
+        if (child) return child;
+      }
+    }
+  };
+  const beforePage = lookup(beforeTree, "Keep Page");
+  assert.equal(await parentName("Keep Page"), "Sub Folder 2");
+  // Successful move to an initially collapsed folder.
+  const generalRow = treeRow("General Notes");
+  if (await generalRow.getByTitle("Collapse Folder", { exact: true }).count())
+    await generalRow.getByTitle("Collapse Folder", { exact: true }).click();
+  await dragInto("Keep Page", "General Notes");
+  assert.equal(await parentName("Keep Page"), "General Notes");
+  assert.equal(
+    await page.locator(".vscode-ta").inputValue(),
+    "const kept = true;",
+  );
+  assert.equal(await page.locator(".img-card img").count(), 1);
+  assert.equal(
+    await treeRow("Keep Page").getAttribute("data-tree-node-id"),
+    beforePage.id,
+  );
+  await dragToRoot("Keep Page");
+  await dragInto("Keep Page", "General Notes");
+  assert.equal(await parentName("Keep Page"), "General Notes");
+  // Move a folder with both pages intact, then move it back up to root.
+  await dragInto("General Notes", "Sub Folder 2");
+  assert.equal(await parentName("General Notes"), "Sub Folder 2");
+  assert.equal(await parentName("Overview"), "General Notes");
+  assert.equal(await parentName("Keep Page"), "General Notes");
+  // Prevent a cycle and a drop on a page.
+  await dragInto("Sub Folder 2", "General Notes");
+  assert.equal(await parentName("Sub Folder 2"), "Parent");
+  await dragInto("General Notes", "Keep Page");
+  assert.equal(await parentName("General Notes"), "Sub Folder 2");
+  await dragToRoot("General Notes");
+  // A duplicate page at the destination must be rejected without deleting either.
+  await select("Sub Folder 2");
+  await create("page", "Overview");
+  assert.equal(
+    await page
+      .locator(".tree-title-text")
+      .filter({ hasText: /^Overview$/ })
+      .count(),
+    2,
+  );
+  // Root General Notes and Parent have independent locations; identify the new item by active state.
+  const activeOverview = page.locator(".tree-row.active-page");
+  const duplicateId = await activeOverview.getAttribute("data-tree-node-id");
+  await activeOverview
+    .locator(".tree-row-left")
+    .dragTo(treeRow("General Notes"), { targetPosition: { x: 75, y: 12 } });
+  assert.equal(
+    await page.locator('[data-tree-node-id="' + duplicateId + '"]').count(),
+    1,
+  );
+  assert.equal(
+    await page
+      .locator('[data-tree-node-id="' + duplicateId + '"]')
+      .evaluate(
+        (el) =>
+          el.parentElement.parentElement.parentElement.firstElementChild.querySelector(
+            ".tree-title-text",
+          ).textContent,
+      ),
+    "Sub Folder 2",
+  );
+  await page
+    .locator('[data-tree-node-id="' + duplicateId + '"]')
+    .getByTitle("Delete", { exact: true })
+    .click();
+  await click("#confirm-action-btn");
+  await select("Keep Page");
+  await saved();
+  await page.reload();
+  await saved();
+  assert.equal(await parentName("Keep Page"), "General Notes");
+  assert.equal(await parentName("General Notes"), null);
+  await page.locator(".vscode-ta").waitFor();
+  assert.equal(await page.locator(".img-card img").count(), 1);
+  console.log(
+    "Sidebar drag moves, root, nested folder, duplicate/cycle guards and reload passed",
+  );
+
   const row = treeRow("Sub Folder 1");
   await row.hover();
   await row.getByTitle("Delete", { exact: true }).click();
@@ -698,6 +838,24 @@ let server, browser;
     1,
   );
   console.log("Cascade sync passed, sibling/shared image preserved");
+  const afterTree = remote.notespaces.find(
+    (ns) => ns.name === "QA Notespace",
+  ).treeData;
+  const afterPage = lookup(afterTree, "Keep Page");
+  assert.equal(afterPage.id, beforePage.id);
+  assert.equal(afterPage.key, beforePage.key);
+  assert.equal(afterPage.rev, beforePage.rev);
+  assert.deepEqual(afterPage.images, beforePage.images);
+  assert.ok(
+    lookup(afterTree, "General Notes").children.some(
+      (n) => n.id === beforePage.id,
+    ),
+  );
+  assert.ok(!commits[1].some((entry) => entry.path.includes(beforePage.key)));
+  console.log(
+    "Move synced as metadata only; page blob and image references unchanged",
+  );
+
   await select("Keep Page");
   await page.locator(".img-card").getByTitle("Delete Image").click();
   await click("#confirm-action-btn");
