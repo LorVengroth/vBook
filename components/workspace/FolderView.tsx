@@ -59,22 +59,10 @@ export default function FolderView({ folder }: { folder?: FolderNode }) {
       </div>
     </div>
   );
-  if (!folder && !items.length) return empty;
   return (
-    <>
-      <div className="doc-head">
+    <div className="folder-overview">
+      <div className="doc-head overview-head">
         {folder && <BackButton />}
-        <div className="doc-meta-top">
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <span className="pill-badge folder">
-              {folder ? "Folder Container" : "Workspace"}
-            </span>
-            <span style={{ fontSize: 11, color: "#64748b" }}>
-              {folders} {folder ? "sub-folder" : "folder"}
-              {folders === 1 ? "" : "s"}, {pages} page{pages === 1 ? "" : "s"}
-            </span>
-          </div>
-        </div>
         {folder ? (
           <NodeTitleInput node={folder} color="#ffffff" />
         ) : (
@@ -85,11 +73,12 @@ export default function FolderView({ folder }: { folder?: FolderNode }) {
             {s.currentNs?.name || "My Review"}
           </h1>
         )}
-        <p style={{ fontSize: 12, color: "#94a3b8" }}>
-          Open a card below to view nested folders or lesson pages.
+        <p className="overview-count">
+          {folders} folder{folders === 1 ? "" : "s"} · {pages} page
+          {pages === 1 ? "" : "s"}
         </p>
       </div>
       {items.length ? <FolderGrid items={items} /> : empty}
-    </>
+    </div>
   );
 }
