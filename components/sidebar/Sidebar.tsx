@@ -20,7 +20,7 @@ export default function Sidebar() {
             <Icon name="brand" size={18} />
           </div>
           <div style={{ minWidth: 0 }}>
-            <div className="brand-title">គម្ពី Vengroth</div>
+            <div className="brand-title">Kumpi Vengroth</div>
             <div className="brand-subtitle">SE 3rd Year · Study Hub</div>
           </div>
         </div>
