@@ -2349,3 +2349,36 @@
 /* Preserve the regular syntax palette. Slightly raise comment contrast. */
 .vscode-box .tok-comment { color: #8bb378; }
 
+/* vBook V4 — Alternate the original matte-glass circles.
+   Count only Code Boxes, ignoring Text Notes and Images in between. */
+.block-item:has(> .vscode-box) {
+  --vbook-purple-edge: 0px;
+  --vbook-teal-edge: 0px;
+}
+@media (min-width: 1350px) {
+  .block-item:has(> .vscode-box) {
+    --vbook-purple-edge: -42px;
+    --vbook-teal-edge: -32px;
+  }
+}
+@media (min-width: 1550px) {
+  .block-item:has(> .vscode-box) {
+    --vbook-purple-edge: -55px;
+    --vbook-teal-edge: -42px;
+  }
+}
+
+/* Code Box 1, 3, 5...: purple top-right, teal bottom-left. */
+.blocks-stack > .block-slot:nth-child(odd of .block-slot:has(> .block-item > .vscode-box)) > .block-item:has(> .vscode-box)::after {
+  right: auto;
+  left: var(--vbook-teal-edge);
+}
+
+/* Code Box 2, 4, 6...: purple top-left, teal bottom-right. */
+.blocks-stack > .block-slot:nth-child(even of .block-slot:has(> .block-item > .vscode-box)) > .block-item:has(> .vscode-box)::before {
+  right: auto;
+  left: var(--vbook-purple-edge);
+  /* Mirror the existing small blue accent, without glow. */
+  box-shadow: 70px 92px 0 -76px rgba(37, 99, 235, 0.4);
+}
+
