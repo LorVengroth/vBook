@@ -420,6 +420,107 @@ let server, browser;
   await listStyle("Remove list", null, null);
   assert.equal(await tempNote.textContent(), "Temporary note");
   console.log("List conversion, style switching and removal passed");
+  await tempNote.press("End");
+  await tempNote.press("Tab");
+  assert.ok(
+    (await tempNote.textContent()).replace(/\u00a0/g, " ").endsWith("    "),
+  );
+  await tempNote.press("Shift+Tab");
+  assert.equal(await tempNote.textContent(), "Temporary note");
+  async function chooseList(word, label) {
+    await selectWord(tempNote, word);
+    await page
+      .getByRole("button", { name: "List style: List", exact: true })
+      .click();
+    await page.getByRole("menuitemradio", { name: label, exact: true }).click();
+  }
+  await tempNote.fill("NGINX");
+  await chooseList("NGINX", "◆ Main point");
+  const main = tempNote.locator("li[data-vbook-main=true]").first();
+  await main.waitFor();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Reverse proxy");
+  await page.keyboard.press("Tab");
+  assert.equal(
+    await main.locator(":scope > ul > li").textContent(),
+    "Reverse proxy",
+  );
+  await chooseList("Reverse proxy", "1. Numbered");
+  assert.equal(
+    await main.locator(":scope > ol > li").textContent(),
+    "Reverse proxy",
+  );
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Domain name");
+  await chooseList("Domain name", "▪ Square");
+  assert.equal(
+    await main.locator(":scope > ol > li").textContent(),
+    "Reverse proxy",
+  );
+  assert.equal(
+    await main.locator(":scope > ul > li").textContent(),
+    "Domain name",
+  );
+  assert.equal(
+    await main
+      .locator(":scope > ul")
+      .evaluate((el) => getComputedStyle(el).listStyleType),
+    "square",
+  );
+  await page.keyboard.press("End");
+  await page.keyboard.press("Shift+Tab");
+  assert.equal(
+    await tempNote.locator(":scope > ul > li").last().textContent(),
+    "Domain name",
+  );
+  await page.keyboard.press("Tab");
+  assert.equal(
+    await main.locator(":scope > ol > li").last().textContent(),
+    "Domain name",
+  );
+  await saved();
+  await page.reload();
+  await main.waitFor();
+  assert.equal(await main.locator(":scope > ol > li").count(), 2);
+  // Clear the temporary note before testing a separate toggle heading.
+  await tempNote.fill("NGINX");
+  await chooseList("NGINX", "▸ Toggle main point");
+  const disclosure = tempNote.locator("details").first();
+  const summary = disclosure.locator("summary").first();
+  const body = disclosure.locator("[data-vbook-toggle-body]").first();
+  assert.equal(await summary.textContent(), "NGINX");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Reverse proxy");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Domain name");
+  assert.equal(await body.locator("li").count(), 2);
+  await chooseList("Domain name", "◦ Circle");
+  assert.equal(
+    await body
+      .locator("li")
+      .last()
+      .evaluate((el) => getComputedStyle(el).listStyleType),
+    "circle",
+  );
+  await summary.click({ position: { x: 50, y: 10 } });
+  assert.notEqual(await disclosure.getAttribute("open"), null);
+  await summary.click({ position: { x: 6, y: 10 } });
+  assert.equal(await disclosure.getAttribute("open"), null);
+  assert.ok((await body.textContent()).includes("Domain name"));
+  await saved();
+  await page.reload();
+  await summary.waitFor();
+  assert.equal(await disclosure.getAttribute("open"), null);
+  await summary.click({ position: { x: 6, y: 10 } });
+  assert.notEqual(await disclosure.getAttribute("open"), null);
+  assert.ok((await body.textContent()).includes("Reverse proxy"));
+  console.log(
+    "Tab, mixed nested list styles, toggle editing, collapse and reload passed",
+  );
+
   await slots
     .nth(1)
     .locator(".block-drag-handle")
