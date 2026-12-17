@@ -28,6 +28,7 @@ const folder = (id, children) => ({
 const index = (tree, revision = 1) => ({
   format: "vbook-workspace-v3",
   revision: key(revision),
+  generation: revision,
   activeNotespaceId: "ns1",
   notespaces: [{ id: "ns1", name: "Notes", treeData: tree }],
 });
@@ -204,4 +205,52 @@ test("GitHub tree updates preserve base tree and never force-push", async () => 
   assert.equal(requests[0].body.tree[0].sha, null);
   assert.equal(requests.at(-1).body.force, false);
   assert.deepEqual(requests[1].body.parents, ["old-head"]);
+});
+
+test("Legacy index upgrades to generation 1, and outdated generations cannot publish", async () => {
+  const legacy = index(tree);
+  delete legacy.generation;
+  let previous = legacy;
+  let commits = 0;
+  let bytes;
+  const git = {
+    head: async () => ({ sha: "head" }),
+    oldIndex: async () => previous,
+    readBlob: async () => bytes,
+    commit: async () => {
+      commits++;
+      previous = JSON.parse(bytes);
+      return "commit";
+    },
+  };
+  async function publish(next) {
+    bytes = Buffer.from(JSON.stringify(next));
+    return handleAction(
+      {
+        action: "publish",
+        baseRevision: previous.revision,
+        password: cfg.password,
+        indexSha: blobSha(bytes),
+      },
+      cfg,
+      git,
+    );
+  }
+  const status = await handleAction(
+    {
+      action: "status",
+      password: cfg.password,
+      baseRevision: previous.revision,
+    },
+    cfg,
+    git,
+  );
+  assert.equal(status.generation, 0);
+  await publish({ ...index(tree, 2), generation: 1 });
+  await assert.rejects(publish({ ...index(tree, 3), generation: 1 }), {
+    status: 409,
+  });
+  assert.equal(commits, 1);
+  await publish({ ...index(tree, 3), generation: 2 });
+  assert.equal(commits, 2);
 });
