@@ -7,7 +7,7 @@ export default function Topbar() {
     isSync = s.view === "github-sync",
     page = s.activeNode?.type === "page";
   return (
-    <header className="topbar">
+    <header className={"topbar" + (!isSync && !page ? " overview-topbar" : "")}>
       <div className="topbar-left">
         <button
           type="button"
@@ -20,7 +20,12 @@ export default function Topbar() {
         <Breadcrumbs />
       </div>
       <div className="topbar-right">
-        <span id="last-saved-label" className="saved-label">
+        <span
+          id="last-saved-label"
+          className={
+            "saved-label" + (s.storageStatus === "Saved" ? " is-saved" : "")
+          }
+        >
           {s.storageStatus === "Saved" ? "Auto-saved" : s.storageStatus}
         </span>
         <div
