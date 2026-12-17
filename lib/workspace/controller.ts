@@ -40,6 +40,41 @@ import { compressImage } from "./images";
 import { fingerprint, preparePull } from "./pull";
 const errorMessage = (e: unknown) =>
   e instanceof Error ? e.message : String(e);
+const nameKey = (name: string) => name.trim().normalize("NFC").toLowerCase();
+function duplicateName(
+  siblings: WorkspaceNode[],
+  type: NodeKind,
+  title: string,
+  excludeId?: string,
+) {
+  return siblings.some(
+    (n) =>
+      n.id !== excludeId &&
+      n.type === type &&
+      nameKey(n.title) === nameKey(title),
+  );
+}
+function duplicateMessage(type: NodeKind) {
+  return type === "folder"
+    ? "A folder with this name already exists at this level."
+    : "A page with this name already exists in this folder.";
+}
+// Never delete older duplicate notes; for a NEW import only, add a suffix.
+function uniqueImportNames(nodes: WorkspaceNode[]) {
+  const used = new Set<string>();
+  for (const node of nodes) {
+    const base =
+      node.title.trim() ||
+      (node.type === "folder" ? "Untitled Folder" : "Untitled Page");
+    let title = base,
+      suffix = 2;
+    while (used.has(node.type + ":" + nameKey(title)))
+      title = base + " (" + suffix++ + ")";
+    used.add(node.type + ":" + nameKey(title));
+    node.title = title;
+    if (node.type === "folder") uniqueImportNames(node.children);
+  }
+}
 
 /** UI-independent state/controller. React components subscribe to a version, not to DOM globals. */
 export class WorkspaceController {
@@ -52,6 +87,8 @@ export class WorkspaceController {
   private knownKeys = new Set<string>();
   private toastTimer?: ReturnType<typeof setTimeout>;
   private imageOperations = 0;
+  private editingTitleId: string | null = null;
+  private titleDraftPending = false;
   private baseRevision: string | null = null;
   private baseGeneration: number | null = null;
   private baseFingerprint: string | null = null;
@@ -122,7 +159,8 @@ export class WorkspaceController {
         !!this.captureFailure ||
         this.syncing ||
         this.pulling ||
-        this.imageOperations > 0)
+        this.imageOperations > 0 ||
+        this.titleDraftPending)
     );
   }
   showToast(message: string, type: "success" | "error" = "success") {
@@ -396,6 +434,36 @@ export class WorkspaceController {
       this.emit();
     }
   }
+  private siblingsOf(nodeId: string) {
+    const path = nodePath(this.tree, nodeId);
+    const parent = path[path.length - 2];
+    return parent?.type === "folder" ? parent.children : this.tree;
+  }
+  titleError(node: WorkspaceNode, title: string) {
+    if (!title.trim()) return "Enter a name.";
+    // Existing duplicate names are left intact until the user renames them.
+    if (nameKey(title) === nameKey(node.title)) return "";
+    return duplicateName(this.siblingsOf(node.id), node.type, title, node.id)
+      ? duplicateMessage(node.type)
+      : "";
+  }
+  get nodeNameError() {
+    const d = this.dialog;
+    if (d?.kind !== "node" || !d.name.trim()) return "";
+    if (d.renameId) {
+      const node = findNode(this.tree, d.renameId);
+      return node
+        ? this.titleError(node, d.name)
+        : "This item no longer exists.";
+    }
+    const parent = d.parentId ? findNode(this.tree, d.parentId) : null;
+    if (d.parentId && parent?.type !== "folder")
+      return "Parent folder no longer exists.";
+    const siblings = parent?.type === "folder" ? parent.children : this.tree;
+    return duplicateName(siblings, d.nodeType, d.name)
+      ? duplicateMessage(d.nodeType)
+      : "";
+  }
   setNodeType(type: NodeKind) {
     if (this.dialog?.kind === "node") {
       this.dialog.nodeType = type;
@@ -449,6 +517,10 @@ export class WorkspaceController {
     const name = d.name.trim();
     if (!name) return;
     if (d.kind === "node") {
+      if (this.nodeNameError) {
+        this.showToast(this.nodeNameError, "error");
+        return;
+      }
       if (d.renameId) {
         const node = findNode(this.tree, d.renameId);
         if (node) node.title = name;
@@ -493,7 +565,10 @@ export class WorkspaceController {
               updatedAt: now(),
             }
           : newNotespace(name);
-      if (d.action === "import") ns.activeNodeId = firstNode(ns.treeData);
+      if (d.action === "import") {
+        uniqueImportNames(ns.treeData);
+        ns.activeNodeId = firstNode(ns.treeData);
+      }
       this.notespaces.push(ns);
       this.activeNotespaceId = ns.id;
       this.activeBlockId = null;
@@ -591,13 +666,35 @@ export class WorkspaceController {
       },
     );
   }
+  beginTitleEdit(nodeId: string) {
+    if (this.canEdit) {
+      this.editingTitleId = nodeId;
+      this.titleDraftPending = false;
+    }
+  }
+  markTitleDraft(nodeId: string, pending: boolean) {
+    if (this.editingTitleId === nodeId) this.titleDraftPending = pending;
+  }
+  endTitleEdit(nodeId: string) {
+    if (this.editingTitleId === nodeId) {
+      this.editingTitleId = null;
+      this.titleDraftPending = false;
+    }
+  }
   setTitle(title: string) {
     const n = this.activeNode;
-    if (!n || !this.canEdit) return;
-    n.title =
-      title || (n.type === "folder" ? "Untitled Folder" : "Untitled Page");
+    if (!n || !this.canEdit) return false;
+    const error = this.titleError(n, title);
+    if (error) {
+      this.showToast(error, "error");
+      return false;
+    }
+    const name = title.trim();
+    if (name === n.title) return true;
+    n.title = name;
     if (n.type === "page") n.updatedAt = new Date().toLocaleDateString();
     this.saveMetadata();
+    return true;
   }
   setSubtitle(subtitle: string) {
     const p = this.activePage;
@@ -606,11 +703,15 @@ export class WorkspaceController {
       this.saveMetadata();
     }
   }
-  addBlock(kind: BlockKind) {
+  addBlock(kind: BlockKind, afterSelected = false) {
     const p = this.activePage;
     if (!p?.blocks || !this.canEdit) return;
     const b = newBlock(kind);
-    p.blocks.push(b);
+    const index = afterSelected
+      ? p.blocks.findIndex((item) => item.id === this.activeBlockId)
+      : -1;
+    if (index >= 0) p.blocks.splice(index + 1, 0, b);
+    else p.blocks.push(b);
     this.activeBlockId = b.id;
     this.savePage(p);
     setTimeout(
@@ -636,12 +737,41 @@ export class WorkspaceController {
     }
   }
   removeBlock(id: string) {
+    const p = this.activePage,
+      block = p?.blocks?.find((b) => b.id === id);
+    if (!p?.blocks || !block || !this.canEdit) return;
+    const name =
+      block.type === "image"
+        ? "image"
+        : block.type === "code"
+          ? "code block"
+          : "text note";
+    this.confirmation(
+      "Delete " + name + "?",
+      "Remove this " +
+        name +
+        " from the lesson? This cannot be undone after saving.",
+      () => {
+        if (this.activePage !== p || !p.blocks || !this.canEdit) return;
+        p.blocks = p.blocks.filter((b) => b.id !== id);
+        if (this.activeBlockId === id) this.activeBlockId = null;
+        this.savePage(p);
+        this.showToast("Block removed");
+      },
+    );
+  }
+  reorderBlock(id: string, targetId: string, after: boolean) {
     const p = this.activePage;
-    if (!p?.blocks || !this.canEdit) return;
-    p.blocks = p.blocks.filter((b) => b.id !== id);
-    if (this.activeBlockId === id) this.activeBlockId = null;
+    if (!p?.blocks || !this.canEdit || id === targetId) return;
+    const from = p.blocks.findIndex((b) => b.id === id);
+    const target = p.blocks.findIndex((b) => b.id === targetId);
+    if (from < 0 || target < 0) return;
+    const to = target + (after ? 1 : 0) - (from < target ? 1 : 0);
+    if (from === to) return;
+    const [block] = p.blocks.splice(from, 1);
+    p.blocks.splice(to, 0, block);
+    this.activeBlockId = id;
     this.savePage(p);
-    this.showToast("Block removed");
   }
   moveBlock(id: string, offset: number) {
     const p = this.activePage;
@@ -814,6 +944,7 @@ export class WorkspaceController {
       !this.started ||
       !this.canEdit ||
       this.checkingRemote ||
+      this.editingTitleId ||
       this.dialog ||
       this.imageOperations
     )
@@ -825,6 +956,7 @@ export class WorkspaceController {
         !remote ||
         !this.started ||
         !this.canEdit ||
+        this.editingTitleId ||
         this.dialog ||
         this.imageOperations
       )
