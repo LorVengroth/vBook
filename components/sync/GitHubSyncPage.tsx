@@ -113,7 +113,7 @@ export default function GitHubSyncPage() {
             </button>
           </div>
         </div>
-        {s.syncError && (
+        {(s.syncError || s.pullNotice) && (
           <div className="gh-error-box">
             <Icon
               name="error"
@@ -121,7 +121,7 @@ export default function GitHubSyncPage() {
               stroke={2.4}
               style={{ flexShrink: 0 }}
             />
-            <span>{s.syncError}</span>
+            <span>{s.syncError || s.pullNotice}</span>
           </div>
         )}
         <button
