@@ -183,14 +183,148 @@ let server, browser;
   await create("page", "Delete Page 2");
   await insertImage(blue, "blue.png");
   await select("Parent");
+  await click("#folder-header-actions .hdr-folder-btn");
+  await page.locator("#modal-node-input").fill("  sub folder 1  ");
+  await page.locator("#node-name-error").waitFor();
+  assert.equal(await page.locator("#modal-submit-btn").isDisabled(), true);
+  await page.locator("#node-modal .btn-cancel").click();
   await create("folder", "Sub Folder 2");
+  await page
+    .getByRole("textbox", { name: "Folder name", exact: true })
+    .fill("Sub Folder 1");
+  await page.locator("#title-name-error").waitFor();
+  await page
+    .getByRole("textbox", { name: "Folder name", exact: true })
+    .press("Enter");
+  assert.equal(
+    await page
+      .getByRole("textbox", { name: "Folder name", exact: true })
+      .inputValue(),
+    "Sub Folder 2",
+  );
   await create("page", "Keep Page");
+  await select("Sub Folder 2");
+  await click("#folder-header-actions .hdr-page-btn");
+  await page.locator("#modal-node-input").fill(" KEEP PAGE ");
+  await page.locator("#node-name-error").waitFor();
+  assert.equal(await page.locator("#modal-submit-btn").isDisabled(), true);
+  await page.locator("#node-modal .btn-cancel").click();
+  await create("page", "Other Page");
+  await page.locator("#page-title-input").fill("Keep Page");
+  await page.locator("#title-name-error").waitFor();
+  await page.locator("#page-title-input").press("Enter");
+  assert.equal(
+    await page.locator("#page-title-input").inputValue(),
+    "Other Page",
+  );
+  await treeRow("Other Page").hover();
+  await treeRow("Other Page").getByTitle("Rename", { exact: true }).click();
+  await page.locator("#modal-node-input").fill("keep page");
+  await page.locator("#node-name-error").waitFor();
+  assert.equal(await page.locator("#modal-submit-btn").isDisabled(), true);
+  await page.locator("#node-modal .btn-cancel").click();
+  await treeRow("Other Page").hover();
+  await treeRow("Other Page").getByTitle("Delete", { exact: true }).click();
+  await click("#confirm-action-btn");
+  await select("Keep Page");
+  console.log("Duplicate sibling folder/page creation and renaming protected");
+  const centered = await page.locator(".text-note-block").evaluate((el) => {
+    const outer = el.getBoundingClientRect(),
+      text = el.querySelector(".rich-editor").getBoundingClientRect();
+    return (
+      Math.abs((outer.top + outer.bottom) / 2 - (text.top + text.bottom) / 2) <
+      2
+    );
+  });
+  assert.equal(centered, true, "Note should be centered vertically");
   await page
     .locator('.rich-editor[contenteditable="true"]')
     .fill("Persistent text!");
   await page.locator(".bottom-insert-bar .ins-btn.code").click();
   await page.locator(".vscode-ta").fill("const kept = true;");
   await insertImage(blue, "blue.png");
+  await saved();
+  const slots = page.locator(".block-slot");
+  const order = async () =>
+    slots.evaluateAll((els) => els.map((e) => e.dataset.blockId));
+  const original = await order();
+  await slots.first().locator(".rich-editor").click();
+  await page.locator("#toolbar-font-size").click();
+  await page.getByRole("menuitemradio", { name: "Large (20px)" }).click();
+  assert.equal(
+    await slots
+      .first()
+      .locator(".rich-editor")
+      .evaluate((el) => el.style.fontSize),
+    "20px",
+  );
+  await slots.nth(1).locator(".vscode-lang-sel").click();
+  await page
+    .getByRole("menuitemradio", { name: "JavaScript", exact: true })
+    .click();
+  assert.match(
+    await slots.nth(1).locator(".vscode-lang-sel").textContent(),
+    /JavaScript/,
+  );
+  await slots.nth(1).locator(".vscode-lang-sel").click();
+  await page.screenshot({ path: path.join(output, "language-menu.png") });
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator(".styled-dropdown-menu").count(), 0);
+  await slots.first().locator(".rich-editor").click();
+  await page.locator("#toolbar-font-size").click();
+  await page.screenshot({ path: path.join(output, "size-menu.png") });
+  await page.keyboard.press("Escape");
+  await page.locator("#formatting-toolbar .ins-btn.note").click();
+  let reordered = await order();
+  const added = reordered[1];
+  assert.deepEqual(reordered, [original[0], added, original[1], original[2]]);
+  await slots.nth(1).locator(".rich-editor").fill("Temporary note");
+  await slots
+    .nth(1)
+    .locator(".block-drag-handle")
+    .dragTo(slots.nth(2), {
+      targetPosition: {
+        x: 25,
+        y: Math.max(10, (await slots.nth(2).boundingBox()).height - 12),
+      },
+    });
+  assert.deepEqual(await order(), [
+    original[0],
+    original[1],
+    added,
+    original[2],
+  ]);
+  await slots.nth(2).getByTitle("Delete Block").click();
+  await page.locator("#confirm-modal .btn-cancel").click();
+  assert.deepEqual(await order(), [
+    original[0],
+    original[1],
+    added,
+    original[2],
+  ]);
+  await slots.nth(2).getByTitle("Delete Block").click();
+  await click("#confirm-action-btn");
+  assert.deepEqual(await order(), original);
+  await slots.nth(1).getByTitle("Delete Block").click();
+  await page.locator("#confirm-modal .btn-cancel").click();
+  assert.deepEqual(await order(), original);
+  await slots.nth(1).locator(".vscode-ta").click();
+  await page.locator("#formatting-toolbar .ins-btn.code").click();
+  const tempCode = slots.nth(2);
+  await tempCode.getByTitle("Delete Block").click();
+  await click("#confirm-action-btn");
+  assert.deepEqual(await order(), original);
+  await slots.last().getByTitle("Delete Image").click();
+  await page.locator("#confirm-modal .btn-cancel").click();
+  assert.deepEqual(await order(), original);
+  console.log(
+    "Dropdowns, centered text, insert-after-selection, drag reorder and block confirmations passed",
+  );
+  await slots
+    .nth(1)
+    .locator(".block-drag-handle")
+    .dragTo(slots.first(), { targetPosition: { x: 25, y: 8 } });
+  assert.deepEqual(await order(), [original[1], original[0], original[2]]);
   await saved();
   await page.screenshot({ path: path.join(output, "editor.png") });
   console.log("Created nested tree and edits");
@@ -206,7 +340,8 @@ let server, browser;
     "Persistent text!",
   );
   assert.equal(await page.locator(".img-card img").count(), 1);
-  console.log("Native IndexedDB reload passed");
+  assert.deepEqual(await order(), [original[1], original[0], original[2]]);
+  console.log("Native IndexedDB reload and drag order persistence passed");
   async function sync(p = page) {
     await p.locator("#topbar-github-sync-btn").click();
     await p.locator("#gh-admin-password-input").fill("test-password-123");
@@ -241,6 +376,7 @@ let server, browser;
   console.log("Cascade sync passed, sibling/shared image preserved");
   await select("Keep Page");
   await page.locator(".img-card").getByTitle("Delete Image").click();
+  await click("#confirm-action-btn");
   await saved();
   await sync();
   assert.equal(commits.length, 3);
