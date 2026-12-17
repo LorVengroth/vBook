@@ -96,6 +96,7 @@ export class WorkspaceController {
   private editingTitleId: string | null = null;
   private titleDraftPending = false;
   private blockDragging = false;
+  private treeDragging = false;
   private richSelection: {
     pageKey: string;
     blockId: string;
@@ -282,6 +283,7 @@ export class WorkspaceController {
     this.started = false;
     this.richSelection = null;
     this.blockDragging = false;
+    this.treeDragging = false;
     this.loadRequest?.abort();
     clearTimeout(this.toastTimer);
     this.closing = this.storage.close();
@@ -457,6 +459,59 @@ export class WorkspaceController {
     const path = nodePath(this.tree, nodeId);
     const parent = path[path.length - 2];
     return parent?.type === "folder" ? parent.children : this.tree;
+  }
+  beginTreeDrag() {
+    this.treeDragging = true;
+  }
+  endTreeDrag() {
+    this.treeDragging = false;
+  }
+  nodeMoveError(nodeId: string, parentId: string | null): string {
+    if (!this.canEdit || !this.currentNs || this.dialog)
+      return "Workspace is busy.";
+    const path = nodePath(this.tree, nodeId);
+    const node = path.at(-1);
+    if (!node) return "This item no longer exists.";
+    const parentPath = parentId === null ? [] : nodePath(this.tree, parentId);
+    const parent = parentPath.at(-1);
+    if (parentId !== null && parent?.type !== "folder")
+      return "Drop into a folder or the Notespace root.";
+    if (parentPath.some((n) => n.id === nodeId))
+      return "A folder cannot be moved into itself or its descendants.";
+    if ((path.at(-2)?.id ?? null) === parentId)
+      return "Already in this folder.";
+    const destination = parent?.type === "folder" ? parent.children : this.tree;
+    if (duplicateName(destination, node.type, node.title, node.id))
+      return duplicateMessage(node.type);
+    return "";
+  }
+  moveNode(nodeId: string, parentId: string | null): boolean {
+    const error = this.nodeMoveError(nodeId, parentId);
+    if (error) {
+      if (error !== "Already in this folder.") this.showToast(error, "error");
+      return false;
+    }
+    const node = findNode(this.tree, nodeId)!;
+    const source = this.siblingsOf(nodeId);
+    const parentPath = parentId === null ? [] : nodePath(this.tree, parentId);
+    const parent = parentPath.at(-1);
+    const destination = parent?.type === "folder" ? parent.children : this.tree;
+    const index = source.indexOf(node);
+    if (index < 0) return false;
+    // Transfer the original object, not a copy. All descendant IDs, page keys,
+    // revisions, image references and cached page bodies stay intact.
+    source.splice(index, 1);
+    destination.push(node);
+    for (const ancestor of parentPath)
+      if (ancestor.type === "folder") ancestor.expanded = true;
+    this.saveMetadata();
+    this.showToast(
+      'Moved "' +
+        node.title +
+        '" to ' +
+        (parent ? '"' + parent.title + '"' : "Notespace root"),
+    );
+    return true;
   }
   titleError(node: WorkspaceNode, title: string) {
     if (!title.trim()) return "Enter a name.";
@@ -1114,6 +1169,7 @@ export class WorkspaceController {
       !this.canEdit ||
       this.checkingRemote ||
       this.blockDragging ||
+      this.treeDragging ||
       this.editingTitleId ||
       this.dialog ||
       this.imageOperations
@@ -1127,6 +1183,7 @@ export class WorkspaceController {
         !this.started ||
         !this.canEdit ||
         this.blockDragging ||
+        this.treeDragging ||
         this.editingTitleId ||
         this.dialog ||
         this.imageOperations
