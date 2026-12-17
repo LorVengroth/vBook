@@ -3,6 +3,7 @@ import { useWorkspace } from "@/hooks/useWorkspace";
 import type { FolderNode } from "@/types/workspace";
 import FolderGrid from "./FolderGrid";
 import BackButton from "./BackButton";
+import NodeTitleInput from "@/components/ui/NodeTitleInput";
 export default function FolderView({ folder }: { folder?: FolderNode }) {
   const s = useWorkspace(),
     items = folder ? folder.children : s.tree,
@@ -75,13 +76,7 @@ export default function FolderView({ folder }: { folder?: FolderNode }) {
           </div>
         </div>
         {folder ? (
-          <input
-            type="text"
-            className="title-field"
-            style={{ color: "#ffffff" }}
-            value={folder.title}
-            onChange={(e) => s.setTitle(e.target.value)}
-          />
+          <NodeTitleInput node={folder} color="#ffffff" />
         ) : (
           <h1
             className="title-field"
