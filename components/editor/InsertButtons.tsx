@@ -12,7 +12,9 @@ export default function InsertButtons({
       <button
         type="button"
         className="ins-btn note"
-        onClick={() => s.addBlock("text")}
+        title={bottom ? "Add text at end" : "Add text after selected block"}
+        disabled={!s.canEdit}
+        onClick={() => s.addBlock("text", !bottom)}
       >
         {!bottom && <Icon name="text" size={13} stroke={2.4} color="#38bdf8" />}
         <span>+ Text Note</span>
@@ -20,7 +22,9 @@ export default function InsertButtons({
       <button
         type="button"
         className="ins-btn code"
-        onClick={() => s.addBlock("code")}
+        title={bottom ? "Add code at end" : "Add code after selected block"}
+        disabled={!s.canEdit}
+        onClick={() => s.addBlock("code", !bottom)}
       >
         {!bottom && <Icon name="code" size={13} stroke={2.4} color="#818cf8" />}
         <span>+ VS Code Block</span>
@@ -28,7 +32,9 @@ export default function InsertButtons({
       <button
         type="button"
         className="ins-btn img"
-        onClick={() => s.addBlock("image")}
+        title={bottom ? "Add image at end" : "Add image after selected block"}
+        disabled={!s.canEdit}
+        onClick={() => s.addBlock("image", !bottom)}
       >
         {!bottom && (
           <Icon name="image" size={13} stroke={2.4} color="#34d399" />
