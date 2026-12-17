@@ -59,6 +59,7 @@ export default function LessonPage({ page }: { page: PageNode }) {
               type="text"
               className="title-field"
               style={{ color: page.titleColor || "#818cf8" }}
+              readOnly={!s.canEdit}
               value={page.title}
               onFocus={() => s.setActiveBlock("PAGE_TITLE")}
               onChange={(e) => s.setTitle(e.target.value)}
@@ -67,6 +68,7 @@ export default function LessonPage({ page }: { page: PageNode }) {
             <input
               type="text"
               className="subtitle-field"
+              readOnly={!s.canEdit}
               value={page.subtitle || ""}
               onChange={(e) => s.setSubtitle(e.target.value)}
               placeholder="Add a brief summary, key concepts, or tags..."
