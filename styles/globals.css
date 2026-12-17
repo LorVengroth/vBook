@@ -2073,3 +2073,11 @@
   font-size: 12px;
   user-select: none;
 }
+.rich-editor span[style*="background-color"]
+:not([style*="transparent"])
+:not([style*="rgba(0, 0, 0, 0)"]) {
+  border-radius: 4px;
+  padding: 1px 3px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
