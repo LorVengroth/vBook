@@ -57,12 +57,12 @@ export default function TextBlock({
   return editable ? (
     <div
       className={
-        "block-item editable-block" +
+        "block-item editable-block text-note-block" +
         (s.activeBlockId === block.id ? " selected" : "")
       }
     >
-      <BlockActions id={block.id} index={index} total={total} />
       {editor}
+      <BlockActions id={block.id} index={index} total={total} />
     </div>
   ) : (
     editor
