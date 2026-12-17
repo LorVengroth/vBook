@@ -2019,3 +2019,28 @@
   outline: 1px solid #a5b4fc;
   outline-offset: 2px;
 }
+
+/* Hierarchical outline and editable disclosure points. */
+.rich-editor li[data-vbook-main="true"] { font-weight: 700; }
+.rich-editor li[data-vbook-main="true"]::marker { content: "◆  "; color: #818cf8; }
+.rich-editor li[data-vbook-main="true"] > ul,
+.rich-editor li[data-vbook-main="true"] > ol,
+.rich-editor li[data-vbook-main="true"] > details { font-weight: 400; }
+.rich-editor li[data-vbook-main="true"] > ul li[data-vbook-main="true"],
+.rich-editor li[data-vbook-main="true"] > ol li[data-vbook-main="true"] { font-weight: 700; }
+.rich-editor li[data-vbook-toggle-item="true"] { list-style-type: none !important; }
+.rich-editor details { margin: 5px 0; }
+.rich-editor details > summary {
+  display: block;
+  position: relative;
+  list-style: none;
+  cursor: pointer;
+  font-weight: 600;
+  padding: 2px 0 2px 24px;
+  overflow-wrap: anywhere;
+}
+.rich-editor details > summary::-webkit-details-marker { display: none; }
+.rich-editor details > summary::before { content: "▸"; position: absolute; left: 4px; color: #818cf8; cursor: pointer; }
+.rich-editor details[open] > summary::before { content: "▾"; }
+.rich-editor[contenteditable="true"] details > summary { cursor: text; }
+.rich-editor [data-vbook-toggle-body="true"] { padding-left: 22px; font-weight: 400; }
