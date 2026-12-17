@@ -2044,3 +2044,32 @@
 .rich-editor details[open] > summary::before { content: "▾"; }
 .rich-editor[contenteditable="true"] details > summary { cursor: text; }
 .rich-editor [data-vbook-toggle-body="true"] { padding-left: 22px; font-weight: 400; }
+
+/* Sidebar drag feedback: only visible while moving a folder or page. */
+.tree-row-left[draggable="true"]:active { cursor: grabbing; }
+.tree-row.tree-drag-source { opacity: 0.5; }
+.tree-row.tree-drop-target, .tree-root-drop.tree-drop-target {
+  background-color: var(--accent-soft);
+  border-color: #818cf8;
+  box-shadow: inset 0 0 0 1px rgba(129, 140, 248, 0.4);
+}
+.tree-row.tree-drop-invalid, .tree-root-drop.tree-drop-invalid {
+  border-color: #f43f5e;
+}
+.tree-root-drop {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  background: var(--bg-sidebar-foot);
+  border: 1px dashed var(--border-subtle);
+  border-radius: 8px;
+  margin-top: 8px;
+  padding: 10px 8px;
+  font-size: 12px;
+  user-select: none;
+}
