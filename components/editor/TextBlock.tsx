@@ -29,7 +29,7 @@ export default function TextBlock({
       ref={ref}
       id={editable ? "block-editor-" + block.id : undefined}
       className="rich-editor"
-      contentEditable={editable || undefined}
+      contentEditable={editable && s.canEdit ? true : undefined}
       suppressContentEditableWarning
       data-placeholder={
         editable ? "Write or paste review notes here..." : undefined
