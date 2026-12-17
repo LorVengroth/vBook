@@ -1,4 +1,7 @@
 "use client";
+import { useState } from "react";
+import NodeTitleInput from "@/components/ui/NodeTitleInput";
+import { BLOCK_DRAG_TYPE } from "./BlockActions";
 import type { PageNode } from "@/types/workspace";
 import { useWorkspace } from "@/hooks/useWorkspace";
 import BackButton from "@/components/workspace/BackButton";
@@ -9,6 +12,10 @@ import InsertButtons from "./InsertButtons";
 export default function LessonPage({ page }: { page: PageNode }) {
   const s = useWorkspace(),
     edit = s.mode === "edit";
+  const [dropTarget, setDropTarget] = useState<{
+    id: string;
+    after: boolean;
+  } | null>(null);
   if (!page.blocks)
     return (
       <div className="empty-box">
@@ -54,17 +61,7 @@ export default function LessonPage({ page }: { page: PageNode }) {
         </div>
         {edit ? (
           <>
-            <input
-              id="page-title-input"
-              type="text"
-              className="title-field"
-              style={{ color: page.titleColor || "#818cf8" }}
-              readOnly={!s.canEdit}
-              value={page.title}
-              onFocus={() => s.setActiveBlock("PAGE_TITLE")}
-              onChange={(e) => s.setTitle(e.target.value)}
-              placeholder="Lesson Title..."
-            />
+            <NodeTitleInput node={page} color={page.titleColor || "#818cf8"} />
             <input
               type="text"
               className="subtitle-field"
@@ -92,31 +89,73 @@ export default function LessonPage({ page }: { page: PageNode }) {
           </>
         )}
       </div>
-      <div className="blocks-stack">
-        {page.blocks.map((b, index) =>
-          b.type === "text" ? (
-            <TextBlock
-              key={b.id}
-              block={b}
-              index={index}
-              total={page.blocks!.length}
-            />
-          ) : b.type === "code" ? (
-            <CodeBlock
-              key={b.id}
-              block={b}
-              index={index}
-              total={page.blocks!.length}
-            />
-          ) : (
-            <ImageBlock
-              key={b.id}
-              block={b}
-              index={index}
-              total={page.blocks!.length}
-            />
-          ),
-        )}
+      <div className="blocks-stack" onDragEnd={() => setDropTarget(null)}>
+        {page.blocks.map((b, index) => (
+          <div
+            key={b.id}
+            data-block-id={b.id}
+            className={
+              "block-slot" +
+              (dropTarget?.id === b.id
+                ? dropTarget.after
+                  ? " drop-after"
+                  : " drop-before"
+                : "")
+            }
+            onPointerDownCapture={() => {
+              if (edit && s.canEdit && s.activeBlockId !== b.id)
+                s.setActiveBlock(b.id);
+            }}
+            onFocusCapture={() => {
+              if (edit && s.canEdit && s.activeBlockId !== b.id)
+                s.setActiveBlock(b.id);
+            }}
+            onDragOver={(e) => {
+              if (
+                !edit ||
+                !s.canEdit ||
+                !Array.from(e.dataTransfer.types).includes(BLOCK_DRAG_TYPE)
+              )
+                return;
+              e.preventDefault();
+              e.stopPropagation();
+              e.dataTransfer.dropEffect = "move";
+              const r = e.currentTarget.getBoundingClientRect();
+              const after = e.clientY >= r.top + r.height / 2;
+              setDropTarget((old) =>
+                old?.id === b.id && old.after === after
+                  ? old
+                  : { id: b.id, after },
+              );
+            }}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node))
+                setDropTarget((old) => (old?.id === b.id ? null : old));
+            }}
+            onDrop={(e) => {
+              if (!Array.from(e.dataTransfer.types).includes(BLOCK_DRAG_TYPE))
+                return;
+              e.preventDefault();
+              e.stopPropagation();
+              setDropTarget(null);
+              if (!edit || !s.canEdit) return;
+              const r = e.currentTarget.getBoundingClientRect();
+              s.reorderBlock(
+                e.dataTransfer.getData(BLOCK_DRAG_TYPE),
+                b.id,
+                e.clientY >= r.top + r.height / 2,
+              );
+            }}
+          >
+            {b.type === "text" ? (
+              <TextBlock block={b} index={index} total={page.blocks!.length} />
+            ) : b.type === "code" ? (
+              <CodeBlock block={b} index={index} total={page.blocks!.length} />
+            ) : (
+              <ImageBlock block={b} index={index} total={page.blocks!.length} />
+            )}
+          </div>
+        ))}
       </div>
       {edit && <InsertButtons bottom />}
     </>
