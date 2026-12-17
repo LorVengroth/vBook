@@ -38,6 +38,12 @@ import { DEFAULT_SEED_DATA } from "./seed";
 import { initialSteps, publishWorkspace } from "./sync";
 import { compressImage } from "./images";
 import { fingerprint, preparePull } from "./pull";
+import {
+  safeRichHTML,
+  rangeInEditor,
+  selectionLists,
+  type ListStyle,
+} from "./rich-text";
 const errorMessage = (e: unknown) =>
   e instanceof Error ? e.message : String(e);
 const nameKey = (name: string) => name.trim().normalize("NFC").toLowerCase();
@@ -89,6 +95,13 @@ export class WorkspaceController {
   private imageOperations = 0;
   private editingTitleId: string | null = null;
   private titleDraftPending = false;
+  private blockDragging = false;
+  private richSelection: {
+    pageKey: string;
+    blockId: string;
+    editor: HTMLElement;
+    range: Range;
+  } | null = null;
   private baseRevision: string | null = null;
   private baseGeneration: number | null = null;
   private baseFingerprint: string | null = null;
@@ -173,6 +186,7 @@ export class WorkspaceController {
     }, 2400);
   }
   private restore(meta: LocalMeta) {
+    this.richSelection = null;
     this.notespaces = meta.notespaces;
     this.activeNotespaceId = meta.activeNotespaceId;
     this.baseRevision = meta.baseRevision ?? null;
@@ -266,6 +280,8 @@ export class WorkspaceController {
   }
   async dispose() {
     this.started = false;
+    this.richSelection = null;
+    this.blockDragging = false;
     this.loadRequest?.abort();
     clearTimeout(this.toastTimer);
     this.closing = this.storage.close();
@@ -396,11 +412,14 @@ export class WorkspaceController {
   }
   setMode(mode: EditorMode) {
     if (this.canEdit) {
+      this.richSelection = null;
       this.mode = mode;
       this.emit();
     }
   }
   setActiveBlock(id: string | null) {
+    if (id === this.activeBlockId) return;
+    this.richSelection = null;
     this.activeBlockId = id;
     this.emit();
   }
@@ -760,6 +779,12 @@ export class WorkspaceController {
       },
     );
   }
+  beginBlockDrag() {
+    this.blockDragging = true;
+  }
+  endBlockDrag() {
+    this.blockDragging = false;
+  }
   reorderBlock(id: string, targetId: string, after: boolean) {
     const p = this.activePage;
     if (!p?.blocks || !this.canEdit || id === targetId) return;
@@ -782,6 +807,87 @@ export class WorkspaceController {
     [p.blocks[i], p.blocks[to]] = [p.blocks[to], p.blocks[i]];
     this.savePage(p);
   }
+  /** Save only sanitized HTML; do not rewrite the live DOM or its caret on each keystroke. */
+  commitRichText(blockId: string, editor: HTMLElement) {
+    const block = this.activePage?.blocks?.find((b) => b.id === blockId);
+    if (block?.type !== "text" || !this.canEdit) return;
+    const content = safeRichHTML(editor.innerHTML);
+    if (content !== block.content) this.updateBlock(blockId, { content });
+  }
+
+  /** Remember only a selection inside the active editable text note, never across notes. */
+  rememberRichSelection() {
+    if (!this.canEdit || this.mode !== "edit" || this.view !== "workspace")
+      return;
+    const p = this.activePage;
+    const b = p?.blocks?.find(
+      (block) => block.id === this.activeBlockId && block.type === "text",
+    );
+    if (!p || !b) {
+      this.richSelection = null;
+      return;
+    }
+    const editor = document.getElementById("block-editor-" + b.id);
+    if (!editor?.isContentEditable) return;
+    // Menus and native color pickers can temporarily move browser focus.
+    if (
+      document.activeElement !== editor &&
+      !editor.contains(document.activeElement)
+    )
+      return;
+    const range = rangeInEditor(editor);
+    this.richSelection = range
+      ? { pageKey: p.key, blockId: b.id, editor, range: range.cloneRange() }
+      : null;
+  }
+
+  private richTarget() {
+    if (!this.canEdit || this.mode !== "edit" || this.view !== "workspace")
+      return null;
+    this.rememberRichSelection();
+    const r = this.richSelection;
+    if (
+      !r ||
+      r.pageKey !== this.activePage?.key ||
+      r.blockId !== this.activeBlockId ||
+      !r.editor.isConnected ||
+      !r.editor.isContentEditable ||
+      !r.editor.contains(r.range.startContainer) ||
+      !r.editor.contains(r.range.endContainer)
+    )
+      return null;
+    return r;
+  }
+
+  private restoreRichRange(
+    target: NonNullable<ReturnType<WorkspaceController["richTarget"]>>,
+  ) {
+    const selection = window.getSelection();
+    if (!selection) return false;
+    const range = target.range.cloneRange();
+    target.editor.focus({ preventScroll: true });
+    selection.removeAllRanges();
+    selection.addRange(range);
+    return true;
+  }
+
+  private formatRange(command: string, value?: string, selectionOnly = false) {
+    const target = this.richTarget();
+    if (
+      !target ||
+      (selectionOnly && target.range.collapsed) ||
+      !this.restoreRichRange(target)
+    )
+      return false;
+    // Native contenteditable commands preserve normal browser undo and split selected spans.
+    if (command === "foreColor" || command === "hiliteColor")
+      document.execCommand("styleWithCSS", false, "true");
+    const changed = document.execCommand(command, false, value);
+    this.commitRichText(target.blockId, target.editor);
+    this.rememberRichSelection();
+    return changed;
+  }
+
   applyStyle(prop: "color" | "fontSize", value: string) {
     const p = this.activePage;
     if (!p?.blocks || !this.canEdit) return;
@@ -790,10 +896,33 @@ export class WorkspaceController {
       this.saveMetadata();
       return;
     }
+    if (prop === "color") {
+      const target = this.richTarget();
+      if (!target) {
+        const selection = window.getSelection();
+        // Never convert a non-collapsed selection spanning editing areas into a whole-block color change.
+        if (selection && !selection.isCollapsed && selection.rangeCount) {
+          const r = selection.getRangeAt(0);
+          const inNote = (node: Node) =>
+            (node instanceof Element ? node : node.parentElement)?.closest(
+              ".rich-editor[contenteditable]",
+            );
+          if (inNote(r.startContainer) || inNote(r.endContainer)) {
+            this.showToast("Select text within a single note first.", "error");
+            return;
+          }
+        }
+      }
+      if (target && !target.range.collapsed) {
+        if (!this.formatRange("foreColor", value, true))
+          this.showToast("Select the text again to apply color.", "error");
+        return; // A selected range must never accidentally recolor the entire note.
+      }
+    }
     const b =
       p.blocks.find((b) => b.type === "text" && b.id === this.activeBlockId) ||
       p.blocks.find((b) => b.type === "text");
-    if (b && b.type === "text") {
+    if (b?.type === "text") {
       b[prop] = value;
       this.savePage(p);
     } else if (prop === "color") {
@@ -801,14 +930,68 @@ export class WorkspaceController {
       this.saveMetadata();
     }
   }
-  richCommand(cmd: string) {
-    if (!this.canEdit) return;
-    document.execCommand(cmd, false);
-    if (this.activeBlockId && this.activeBlockId !== "PAGE_TITLE") {
-      const el = document.getElementById("block-editor-" + this.activeBlockId);
-      if (el) this.updateBlock(this.activeBlockId, { content: el.innerHTML });
-    }
+
+  highlightText(value: string) {
+    if (!this.formatRange("hiliteColor", value, true))
+      this.showToast("Select text inside a note first.", "error");
   }
+
+  richCommand(cmd: string) {
+    this.formatRange(cmd);
+  }
+
+  applyListStyle(style: ListStyle) {
+    const target = this.richTarget();
+    if (!target || !this.restoreRichRange(target)) {
+      this.showToast(
+        "Select text or place the caret inside a note first.",
+        "error",
+      );
+      return;
+    }
+    const selection = window.getSelection();
+    const initial = rangeInEditor(target.editor);
+    if (!initial) return;
+    const before = selectionLists(target.editor, initial);
+    const unordered = ["disc", "circle", "square"].includes(style);
+    const tag = unordered ? "UL" : "OL";
+    if (style === "none") {
+      // Toggle off the active list(s) using the browser's editing operations.
+      if (before.some((list) => list.tagName === "UL"))
+        document.execCommand("insertUnorderedList");
+      const now = rangeInEditor(target.editor);
+      if (
+        now &&
+        selectionLists(target.editor, now).some((list) => list.tagName === "OL")
+      )
+        document.execCommand("insertOrderedList");
+    } else {
+      const parentList = (node: Node) =>
+        (node instanceof Element ? node : node.parentElement)?.closest("ul,ol");
+      const start = parentList(initial.startContainer),
+        end = parentList(initial.endContainer);
+      // Changing a bullet style on an existing list must not turn it off.
+      if (
+        start?.tagName !== tag ||
+        end?.tagName !== tag ||
+        !before.length ||
+        before.some((list) => list.tagName !== tag)
+      ) {
+        document.execCommand(
+          unordered ? "insertUnorderedList" : "insertOrderedList",
+        );
+      }
+      const after = selection?.rangeCount ? rangeInEditor(target.editor) : null;
+      if (after) {
+        for (const list of selectionLists(target.editor, after)) {
+          if (list.tagName === tag) list.style.listStyleType = style;
+        }
+      }
+    }
+    this.commitRichText(target.blockId, target.editor);
+    this.rememberRichSelection();
+  }
+
   async copyCode(code: string, filename: string) {
     try {
       await navigator.clipboard.writeText(code);
@@ -944,6 +1127,7 @@ export class WorkspaceController {
       !this.started ||
       !this.canEdit ||
       this.checkingRemote ||
+      this.blockDragging ||
       this.editingTitleId ||
       this.dialog ||
       this.imageOperations
@@ -956,6 +1140,7 @@ export class WorkspaceController {
         !remote ||
         !this.started ||
         !this.canEdit ||
+        this.blockDragging ||
         this.editingTitleId ||
         this.dialog ||
         this.imageOperations
