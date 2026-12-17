@@ -6,8 +6,10 @@ import { Icon } from "@/components/ui/Icon";
 export default function WorkspaceModals() {
   const s = useWorkspace(),
     d = s.dialog,
-    ref = useRef<HTMLInputElement>(null);
+    ref = useRef<HTMLInputElement>(null),
+    cancelRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
+    if (d?.kind === "confirm") cancelRef.current?.focus();
     if (d?.kind === "node" || d?.kind === "notespace") {
       ref.current?.focus();
       if (
@@ -20,7 +22,27 @@ export default function WorkspaceModals() {
   if (!d) return null;
   if (d.kind === "confirm")
     return (
-      <div id="confirm-modal" className="modal-backdrop open">
+      <div
+        id="confirm-modal"
+        className="modal-backdrop open"
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.preventDefault();
+            s.closeDialog();
+          } else if (e.key === "Tab") {
+            e.preventDefault();
+            const buttons = Array.from(
+              e.currentTarget.querySelectorAll("button"),
+            );
+            const index = buttons.indexOf(
+              document.activeElement as HTMLButtonElement,
+            );
+            buttons[
+              (index + (e.shiftKey ? buttons.length - 1 : 1)) % buttons.length
+            ]?.focus();
+          }
+        }}
+      >
         <div
           className="modal-card"
           style={{ maxWidth: 400 }}
@@ -50,6 +72,7 @@ export default function WorkspaceModals() {
             <button
               type="button"
               className="btn-cancel"
+              ref={cancelRef}
               onClick={() => s.closeDialog()}
             >
               Cancel
@@ -67,6 +90,7 @@ export default function WorkspaceModals() {
       </div>
     );
   const submitOnEnter = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing) return;
     if (e.key === "Enter") {
       e.preventDefault();
       s.submitDialog();
@@ -181,9 +205,16 @@ export default function WorkspaceModals() {
                     : "e.g., Service Discovery with Eureka"
               }
               value={d.name}
+              aria-invalid={!!s.nodeNameError}
+              aria-describedby={s.nodeNameError ? "node-name-error" : undefined}
               onChange={(e) => s.setDialogName(e.target.value)}
               onKeyDown={submitOnEnter}
             />
+            {s.nodeNameError && (
+              <p id="node-name-error" className="name-error" role="alert">
+                {s.nodeNameError}
+              </p>
+            )}
           </div>
           <div className="modal-footer">
             <button
@@ -197,6 +228,7 @@ export default function WorkspaceModals() {
               type="button"
               id="modal-submit-btn"
               className="btn-confirm"
+              disabled={!d.name.trim() || !!s.nodeNameError}
               onClick={() => s.submitDialog()}
             >
               {rename ? "Save" : "Create"}
