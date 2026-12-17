@@ -18,6 +18,7 @@ export default function StyledDropdown({
   id,
   className = "",
   disabled = false,
+  restoreFocusOnSelect = true,
 }: {
   value: string;
   options: readonly (readonly [string, string])[];
@@ -26,6 +27,7 @@ export default function StyledDropdown({
   id?: string;
   className?: string;
   disabled?: boolean;
+  restoreFocusOnSelect?: boolean;
 }) {
   const uid = useId(),
     menuId = uid + "-menu";
@@ -154,7 +156,7 @@ export default function StyledDropdown({
                 aria-checked={key === value}
                 onClick={() => {
                   onChange(key);
-                  close(true);
+                  close(restoreFocusOnSelect);
                 }}
               >
                 <span>{text}</span>
