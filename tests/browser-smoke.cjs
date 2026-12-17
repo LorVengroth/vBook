@@ -248,6 +248,123 @@ let server, browser;
   const order = async () =>
     slots.evaluateAll((els) => els.map((e) => e.dataset.blockId));
   const original = await order();
+  const firstNote = slots.first().locator(".rich-editor");
+  async function selectWord(editor, word) {
+    await editor.evaluate((el, word) => {
+      el.focus();
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        const i = n.textContent.indexOf(word);
+        if (i >= 0) {
+          const r = document.createRange();
+          r.setStart(n, i);
+          r.setEnd(n, i + word.length);
+          const sel = getSelection();
+          sel.removeAllRanges();
+          sel.addRange(r);
+          return;
+        }
+      }
+      throw Error("Missing word " + word);
+    }, word);
+  }
+  async function styleOf(editor, word) {
+    return editor.evaluate((el, word) => {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+        if (n.textContent.includes(word)) {
+          const css = getComputedStyle(n.parentElement);
+          let ancestor = n.parentElement,
+            bg = "rgba(0, 0, 0, 0)";
+          while (ancestor && ancestor !== el) {
+            const c = getComputedStyle(ancestor).backgroundColor;
+            if (c !== "rgba(0, 0, 0, 0)" && c !== "transparent") {
+              bg = c;
+              break;
+            }
+            ancestor = ancestor.parentElement;
+          }
+          return { color: css.color, background: bg };
+        }
+      }
+      throw Error("Missing word " + word);
+    }, word);
+  }
+  await selectWord(firstNote, "Persistent");
+  await page
+    .getByRole("button", { name: "Text color: Rose", exact: true })
+    .click();
+  assert.equal(
+    (await styleOf(firstNote, "Persistent")).color,
+    "rgb(244, 63, 94)",
+  );
+  assert.equal((await styleOf(firstNote, "text!")).color, "rgb(226, 232, 240)");
+  await selectWord(firstNote, "text!");
+  await page
+    .getByRole("button", { name: "Text color: Sky", exact: true })
+    .click();
+  assert.equal(
+    (await styleOf(firstNote, "Persistent")).color,
+    "rgb(244, 63, 94)",
+  );
+  assert.equal((await styleOf(firstNote, "text!")).color, "rgb(56, 189, 248)");
+  await selectWord(firstNote, "Persistent");
+  await page
+    .getByRole("button", { name: "Highlight: Yellow", exact: true })
+    .click();
+  assert.equal(
+    (await styleOf(firstNote, "Persistent")).background,
+    "rgb(133, 77, 14)",
+  );
+  assert.equal(
+    (await styleOf(firstNote, "text!")).background,
+    "rgba(0, 0, 0, 0)",
+  );
+  await selectWord(firstNote, "text!");
+  await page
+    .getByRole("button", { name: "Highlight: Green", exact: true })
+    .click();
+  assert.equal(
+    (await styleOf(firstNote, "text!")).background,
+    "rgb(6, 95, 70)",
+  );
+  await selectWord(firstNote, "text!");
+  await page
+    .getByRole("button", { name: "Remove highlight", exact: true })
+    .click();
+  assert.equal(
+    (await styleOf(firstNote, "text!")).background,
+    "rgba(0, 0, 0, 0)",
+  );
+  assert.equal(
+    (await styleOf(firstNote, "Persistent")).background,
+    "rgb(133, 77, 14)",
+  );
+  await selectWord(firstNote, "text!");
+  await page.locator("#custom-color-picker").fill("#aabbcc");
+  assert.equal((await styleOf(firstNote, "text!")).color, "rgb(170, 187, 204)");
+  await selectWord(firstNote, "text!");
+  await page
+    .getByRole("button", { name: "Text color: Sky", exact: true })
+    .click();
+  await selectWord(firstNote, "text!");
+  await page.locator("#custom-highlight-picker").fill("#123456");
+  assert.equal(
+    (await styleOf(firstNote, "text!")).background,
+    "rgb(18, 52, 86)",
+  );
+  await selectWord(firstNote, "text!");
+  await page
+    .getByRole("button", { name: "Remove highlight", exact: true })
+    .click();
+  assert.equal(
+    (await styleOf(firstNote, "text!")).background,
+    "rgba(0, 0, 0, 0)",
+  );
+  console.log(
+    "Selected text color, custom palette, separate highlighting and clearing passed",
+  );
+  await page.screenshot({ path: path.join(output, "inline-formatting.png") });
   await slots.first().locator(".rich-editor").click();
   await page.locator("#toolbar-font-size").click();
   await page.getByRole("menuitemradio", { name: "Large (20px)" }).click();
@@ -278,7 +395,31 @@ let server, browser;
   let reordered = await order();
   const added = reordered[1];
   assert.deepEqual(reordered, [original[0], added, original[1], original[2]]);
-  await slots.nth(1).locator(".rich-editor").fill("Temporary note");
+  const tempNote = slots.nth(1).locator(".rich-editor");
+  await tempNote.fill("Temporary note");
+  async function listStyle(label, tag, style) {
+    await selectWord(tempNote, "Temporary");
+    await page
+      .getByRole("button", { name: "List style: List", exact: true })
+      .click();
+    await page.getByRole("menuitemradio", { name: label, exact: true }).click();
+    if (tag)
+      assert.equal(
+        await tempNote
+          .locator(tag)
+          .evaluate((el) => getComputedStyle(el).listStyleType),
+        style,
+      );
+    else assert.equal(await tempNote.locator("ul,ol").count(), 0);
+  }
+  await listStyle("◦ Circle", "ul", "circle");
+  await listStyle("▪ Square", "ul", "square");
+  await listStyle("1. Numbered", "ol", "decimal");
+  await listStyle("a. Lowercase", "ol", "lower-alpha");
+  await listStyle("i. Roman", "ol", "lower-roman");
+  await listStyle("Remove list", null, null);
+  assert.equal(await tempNote.textContent(), "Temporary note");
+  console.log("List conversion, style switching and removal passed");
   await slots
     .nth(1)
     .locator(".block-drag-handle")
@@ -320,6 +461,67 @@ let server, browser;
   console.log(
     "Dropdowns, centered text, insert-after-selection, drag reorder and block confirmations passed",
   );
+  // Hold a real native drag at both viewport edges; it must continue scrolling.
+  await page.locator("#workspace-scroll").evaluate((el) => (el.scrollTop = 0));
+  const grip = await slots.first().locator(".block-drag-handle").boundingBox();
+  const canvas = await page.locator("#workspace-scroll").boundingBox();
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(
+    grip.x + grip.width / 2 - 10,
+    grip.y + grip.height / 2 + 15,
+    { steps: 5 },
+  );
+  await page.mouse.move(
+    canvas.x + canvas.width / 2,
+    canvas.y + canvas.height - 8,
+    { steps: 12 },
+  );
+  await page.mouse.move(
+    canvas.x + canvas.width / 2 + 1,
+    canvas.y + canvas.height - 8,
+  );
+  await page.waitForFunction(
+    () => document.getElementById("workspace-scroll").scrollTop > 100,
+    {},
+    { timeout: 8000 },
+  );
+  const downScroll = await page
+    .locator("#workspace-scroll")
+    .evaluate((el) => el.scrollTop);
+  await page.mouse.move(canvas.x + canvas.width / 2, canvas.y + 6, {
+    steps: 12,
+  });
+  await page.mouse.move(canvas.x + canvas.width / 2 + 1, canvas.y + 6);
+  await page.waitForFunction(
+    (n) =>
+      document.getElementById("workspace-scroll").scrollTop <
+      Math.max(10, n - 75),
+    downScroll,
+    { timeout: 8000 },
+  );
+  await page.waitForFunction(
+    () => document.getElementById("workspace-scroll").scrollTop < 5,
+    {},
+    { timeout: 8000 },
+  );
+  await page.mouse.up();
+  assert.deepEqual(await order(), original);
+  console.log("Real drag auto-scroll down and up passed");
+  await selectWord(firstNote, "Persistent");
+  await page
+    .getByRole("button", { name: "List style: List", exact: true })
+    .click();
+  await page
+    .getByRole("menuitemradio", { name: "▪ Square", exact: true })
+    .click();
+  assert.equal(
+    await firstNote
+      .locator("ul")
+      .evaluate((el) => getComputedStyle(el).listStyleType),
+    "square",
+  );
+
   await slots
     .nth(1)
     .locator(".block-drag-handle")
@@ -341,7 +543,28 @@ let server, browser;
   );
   assert.equal(await page.locator(".img-card img").count(), 1);
   assert.deepEqual(await order(), [original[1], original[0], original[2]]);
-  console.log("Native IndexedDB reload and drag order persistence passed");
+  const reloadedNote = slots.nth(1).locator(".rich-editor");
+  assert.equal(
+    (await styleOf(reloadedNote, "Persistent")).background,
+    "rgb(133, 77, 14)",
+  );
+  assert.equal(
+    (await styleOf(reloadedNote, "Persistent")).color,
+    "rgb(244, 63, 94)",
+  );
+  assert.equal(
+    (await styleOf(reloadedNote, "text!")).color,
+    "rgb(56, 189, 248)",
+  );
+  assert.equal(
+    await reloadedNote
+      .locator("ul")
+      .evaluate((el) => getComputedStyle(el).listStyleType),
+    "square",
+  );
+  console.log(
+    "Native IndexedDB reload with inline styles, list and drag order passed",
+  );
   async function sync(p = page) {
     await p.locator("#topbar-github-sync-btn").click();
     await p.locator("#gh-admin-password-input").fill("test-password-123");
@@ -410,7 +633,22 @@ let server, browser;
   const payload = JSON.parse(
     require("fs").readFileSync(path.join(output, "export.json"), "utf8"),
   );
-  assert.ok(JSON.stringify(payload).includes("Persistent text!"));
+  const allNodes = (nodes) =>
+    nodes.flatMap((n) => (n.type === "folder" ? allNodes(n.children) : [n]));
+  const exportedNote = allNodes(payload.data)
+    .find((n) => n.title === "Keep Page")
+    ?.blocks.find((b) => b.type === "text");
+  assert.ok(exportedNote);
+  assert.equal(
+    await page.evaluate((html) => {
+      const template = document.createElement("template");
+      template.innerHTML = html;
+      return template.content.textContent;
+    }, exportedNote.content),
+    "Persistent text!",
+  );
+  assert.match(exportedNote.content, /background-color:rgb\(133, 77, 14\)/);
+  assert.match(exportedNote.content, /list-style-type:square/);
   assert.ok(!JSON.stringify(payload).includes("Delete Page 1"));
   const fresh = await browser.newContext({
     viewport: { width: 1280, height: 800 },
@@ -425,7 +663,21 @@ let server, browser;
     await fp.locator(".vscode-ta").inputValue(),
     "const kept = true;",
   );
-  console.log("Fresh browser lazy load + legacy URL passed");
+  const freshNote = fp.locator(".rich-editor[contenteditable=true]");
+  assert.equal(
+    (await styleOf(freshNote, "Persistent")).background,
+    "rgb(133, 77, 14)",
+  );
+  assert.equal((await styleOf(freshNote, "text!")).color, "rgb(56, 189, 248)");
+  assert.equal(
+    await freshNote
+      .locator("ul")
+      .evaluate((el) => getComputedStyle(el).listStyleType),
+    "square",
+  );
+  console.log(
+    "Fresh browser lazy load, rich text GitHub roundtrip and legacy URL passed",
+  );
   // A has a cached formerly published page; B publishes a newer version.
   async function createRootFolder(p, name) {
     await p.locator("#breadcrumbs button").first().click();
