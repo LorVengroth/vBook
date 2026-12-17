@@ -33,12 +33,14 @@ let server, browser;
     ...(process.env.CHROMIUM_PATH
       ? {
           executablePath: process.env.CHROMIUM_PATH,
-          args: process.env.CHROMIUM_ARGS ? JSON.parse(process.env.CHROMIUM_ARGS) : [
-            "--no-sandbox",
-            "--disable-dev-shm-usage",
-            "--single-process",
-            "--no-zygote",
-          ],
+          args: process.env.CHROMIUM_ARGS
+            ? JSON.parse(process.env.CHROMIUM_ARGS)
+            : [
+                "--no-sandbox",
+                "--disable-dev-shm-usage",
+                "--single-process",
+                "--no-zygote",
+              ],
         }
       : {}),
   });
@@ -205,16 +207,16 @@ let server, browser;
   );
   assert.equal(await page.locator(".img-card img").count(), 1);
   console.log("Native IndexedDB reload passed");
-  async function sync() {
-    await click("#topbar-github-sync-btn");
-    await page.locator("#gh-admin-password-input").fill("test-password-123");
-    await click(".gh-execute-btn");
-    await page
+  async function sync(p = page) {
+    await p.locator("#topbar-github-sync-btn").click();
+    await p.locator("#gh-admin-password-input").fill("test-password-123");
+    await p.locator(".gh-execute-btn").click();
+    await p
       .locator(".gh-step-row.done")
       .filter({ hasText: "4. Publish index and commit" })
       .waitFor({ timeout: 45000 });
-    await click(".gh-back-btn");
-    await saved();
+    await p.locator(".gh-back-btn").click();
+    await saved(p);
   }
   await sync();
   assert.equal(commits.length, 1);
@@ -288,6 +290,40 @@ let server, browser;
     "const kept = true;",
   );
   console.log("Fresh browser lazy load + legacy URL passed");
+  // A has a cached formerly published page; B publishes a newer version.
+  async function createRootFolder(p, name) {
+    await p.locator("#breadcrumbs button").first().click();
+    await p.locator("#folder-header-actions .hdr-folder-btn").click();
+    await p.locator("#modal-node-input").fill(name);
+    await p.locator("#modal-submit-btn").click();
+    await saved(p);
+  }
+  await fp.locator(".vscode-ta").fill("const kept = 2;");
+  await saved(fp);
+  await createRootFolder(fp, "Remote folder");
+  await sync(fp);
+  assert.equal(commits.length, 4);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await treeRow("Remote folder").waitFor();
+  await page.waitForFunction(
+    () => document.querySelector(".vscode-ta")?.value === "const kept = 2;",
+  );
+  console.log("Existing browser pulled newer folder and cached page");
+  // Metadata-only local changes must not be overwritten.
+  await createRootFolder(page, "Unsynced local folder");
+  await createRootFolder(fp, "Next remote folder");
+  await sync(fp);
+  assert.equal(commits.length, 5);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await page
+    .getByText(
+      "GitHub has newer notes. Local changes are protected; export a backup before reconciling.",
+      { exact: true },
+    )
+    .waitFor();
+  assert.equal(await treeRow("Unsynced local folder").count(), 1);
+  assert.equal(await treeRow("Next remote folder").count(), 0);
+  console.log("Unsynced metadata conflict protected");
   assert.deepEqual(errors, []);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: path.join(output, "mobile.png") });
