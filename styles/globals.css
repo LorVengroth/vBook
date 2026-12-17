@@ -2079,3 +2079,146 @@
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
+
+/* Clean workspace/folder overview — separate grids with equal-size cards. */
+.folder-overview {
+  padding-top: 20px;
+  min-width: 0;
+}
+.folder-overview .overview-head {
+  margin-bottom: 24px;
+  padding-bottom: 20px;
+}
+.folder-overview .title-field {
+  line-height: 1.25;
+  font-size: 30px;
+  margin-bottom: 9px;
+}
+.overview-count {
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+}
+.overview-sections {
+  display: grid;
+  gap: 32px;
+}
+.overview-section {
+  min-width: 0;
+}
+.overview-section-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text-bright);
+  margin-bottom: 12px;
+  line-height: 1.4;
+}
+.overview-section-heading > span {
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 500;
+}
+.folder-overview .folder-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr));
+  gap: 14px;
+}
+.folder-overview .folder-card {
+  width: 100%;
+  min-width: 0;
+  height: 64px;
+  padding: 10px 12px;
+  gap: 10px;
+  justify-content: flex-start;
+  background: rgba(30, 41, 59, 0.48);
+  border: 1px solid rgba(51, 65, 85, 0.68);
+  border-radius: 9px;
+  box-shadow: none;
+  text-align: left;
+}
+.folder-overview .folder-card:hover:not(:disabled) {
+  background: rgba(30, 41, 59, 0.82);
+  border-color: rgba(129, 140, 248, 0.5);
+  box-shadow: none;
+}
+.folder-overview .folder-card:focus-visible {
+  outline: 2px solid #818cf8;
+  outline-offset: 2px;
+}
+.overview-card-icon {
+  width: 37px;
+  height: 37px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border-radius: 8px;
+}
+.overview-card-icon.is-folder {
+  color: var(--folder-amber);
+  background: rgba(245, 158, 11, 0.12);
+}
+.overview-card-icon.is-page {
+  color: var(--page-sky);
+  background: rgba(14, 165, 233, 0.13);
+}
+.overview-card-text {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.overview-card-title,
+.overview-card-detail {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.overview-card-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #f1f5f9;
+}
+.overview-card-detail {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.overview-card-arrow {
+  color: #718096;
+  flex-shrink: 0;
+}
+.overview-topbar .saved-label.is-saved::before {
+  content: "";
+  display: inline-block;
+  vertical-align: 1px;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: #34d399;
+}
+.overview-topbar .hdr-folder-btn {
+  background: rgba(245, 158, 11, 0.04);
+  border-color: rgba(245, 158, 11, 0.28);
+  color: #fcd34d;
+}
+.overview-topbar .topbar-sync-btn {
+  background: rgba(16, 185, 129, 0.08);
+}
+@media (max-width: 767px) {
+  .folder-overview { padding-top: 4px; }
+  .folder-overview .title-field { font-size: 25px; }
+  .folder-overview .overview-sections { gap: 24px; }
+  .folder-overview .folder-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 164px), 1fr));
+    gap: 10px;
+  }
+  .folder-overview .folder-card { padding: 9px; gap: 8px; }
+  .overview-card-icon { width: 32px; height: 32px; }
+  .overview-card-arrow { width: 12px; }
+}
+
