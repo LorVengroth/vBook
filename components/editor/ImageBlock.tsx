@@ -152,6 +152,7 @@ export default function ImageBlock({
         <input
           type="text"
           className="img-caption-input"
+          readOnly={!s.canEdit}
           value={block.caption}
           onChange={(e) => s.updateBlock(block.id, { caption: e.target.value })}
           placeholder="Optional caption..."
