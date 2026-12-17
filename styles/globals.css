@@ -1906,4 +1906,98 @@
     @media (max-width: 767px) {
       .sidebar .tree-row-actions { display: flex !important; }
     }
-  
+
+/* V4 editor refinement: use the Notespace menu's dark rounded styling. */
+.styled-dropdown-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+}
+.styled-dropdown-trigger > span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.styled-dropdown-trigger svg { width: 14px; height: 14px; flex-shrink: 0; }
+.styled-dropdown-trigger[aria-expanded="true"] svg { transform: rotate(180deg); }
+.styled-dropdown-trigger:focus-visible { outline: 1px solid #a5b4fc; outline-offset: 2px; }
+.tool-select.styled-dropdown-trigger { min-width: 116px; }
+.vscode-lang-sel.styled-dropdown-trigger { min-width: 164px; max-width: 100%; }
+.styled-dropdown-menu {
+  position: fixed;
+  z-index: 1000;
+  padding: 8px;
+  background: #18191d;
+  color: #f3f4f6;
+  border: 1px solid #ffffff14;
+  border-radius: 20px;
+  box-shadow: 0 15px 38px #0007;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #444650 transparent;
+}
+.styled-dropdown-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 12px;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  color: inherit;
+  border: 0;
+  border-radius: 13px;
+  background: transparent;
+  min-height: 42px;
+}
+.styled-dropdown-menu button + button { margin-top: 3px; }
+.styled-dropdown-menu button[aria-checked="true"] { background: #28292e; }
+.styled-dropdown-menu button:hover, .styled-dropdown-menu button:focus-visible { background: #33343a; }
+.styled-dropdown-menu button:focus-visible { outline: 1px solid #a5b4fc; outline-offset: -2px; }
+.styled-dropdown-menu button > span { flex: 1; }
+.styled-dropdown-menu svg { color: #a5b4fc; width: 17px; height: 17px; flex: none; }
+
+/* Center the note/placeholder vertically, without limiting multiline editing. */
+.text-note-block {
+  min-height: 72px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+.text-note-block .rich-editor { min-height: 0; padding: 6px 0; min-width: 0; }
+.text-note-block .block-actions { align-self: start; margin-bottom: 0; }
+
+/* A grip is the only draggable element, so text selection remains normal. */
+.block-slot { position: relative; min-width: 0; }
+.block-drag-handle:not(:disabled) { cursor: grab; }
+.block-drag-handle:not(:disabled):active { cursor: grabbing; }
+.block-grip {
+  display: block;
+  width: 10px;
+  height: 13px;
+  background-image: radial-gradient(circle, currentColor 1px, transparent 1.2px);
+  background-size: 5px 4px;
+  background-position: 0 0;
+}
+.block-slot.drop-before::before, .block-slot.drop-after::after {
+  content: "";
+  position: absolute;
+  left: -12px;
+  right: -12px;
+  height: 3px;
+  border-radius: 2px;
+  background: #818cf8;
+  z-index: 2;
+  pointer-events: none;
+}
+.block-slot.drop-before::before { top: -10px; }
+.block-slot.drop-after::after { bottom: -10px; }
+
+.name-error { color: #fda4af; font-size: 12px; margin-top: 6px; line-height: 1.5; }
+.title-field[aria-invalid="true"], .modal-input[aria-invalid="true"] { outline: 1px solid #f43f5e; }
+@media (max-width: 480px) {
+  .text-note-block { gap: 8px; }
+  .text-note-block .block-actions { gap: 2px; }
+  .text-note-block .block-act-btn { padding: 4px; }
+}
