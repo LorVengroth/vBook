@@ -38,12 +38,12 @@ import { DEFAULT_SEED_DATA } from "./seed";
 import { initialSteps, publishWorkspace } from "./sync";
 import { compressImage } from "./images";
 import { fingerprint, preparePull } from "./pull";
+import { safeRichHTML, rangeInEditor, type ListStyle } from "./rich-text";
 import {
-  safeRichHTML,
-  rangeInEditor,
-  selectionLists,
-  type ListStyle,
-} from "./rich-text";
+  applyNestedListStyle,
+  handleRichTab,
+  handleToggleEnter,
+} from "./nested-lists";
 const errorMessage = (e: unknown) =>
   e instanceof Error ? e.message : String(e);
 const nameKey = (name: string) => name.trim().normalize("NFC").toLowerCase();
@@ -949,47 +949,33 @@ export class WorkspaceController {
       );
       return;
     }
-    const selection = window.getSelection();
-    const initial = rangeInEditor(target.editor);
-    if (!initial) return;
-    const before = selectionLists(target.editor, initial);
-    const unordered = ["disc", "circle", "square"].includes(style);
-    const tag = unordered ? "UL" : "OL";
-    if (style === "none") {
-      // Toggle off the active list(s) using the browser's editing operations.
-      if (before.some((list) => list.tagName === "UL"))
-        document.execCommand("insertUnorderedList");
-      const now = rangeInEditor(target.editor);
-      if (
-        now &&
-        selectionLists(target.editor, now).some((list) => list.tagName === "OL")
-      )
-        document.execCommand("insertOrderedList");
-    } else {
-      const parentList = (node: Node) =>
-        (node instanceof Element ? node : node.parentElement)?.closest("ul,ol");
-      const start = parentList(initial.startContainer),
-        end = parentList(initial.endContainer);
-      // Changing a bullet style on an existing list must not turn it off.
-      if (
-        start?.tagName !== tag ||
-        end?.tagName !== tag ||
-        !before.length ||
-        before.some((list) => list.tagName !== tag)
-      ) {
-        document.execCommand(
-          unordered ? "insertUnorderedList" : "insertOrderedList",
-        );
-      }
-      const after = selection?.rangeCount ? rangeInEditor(target.editor) : null;
-      if (after) {
-        for (const list of selectionLists(target.editor, after)) {
-          if (list.tagName === tag) list.style.listStyleType = style;
-        }
-      }
+    if (!applyNestedListStyle(target.editor, style)) {
+      this.showToast(
+        style === "toggle"
+          ? "Choose one main point or paragraph at a time."
+          : "Choose a list item or a line of text.",
+        "error",
+      );
+      return;
     }
     this.commitRichText(target.blockId, target.editor);
     this.rememberRichSelection();
+  }
+  richTab(blockId: string, editor: HTMLElement, backwards: boolean) {
+    if (!this.canEdit || this.mode !== "edit" || this.activeBlockId !== blockId)
+      return false;
+    if (!handleRichTab(editor, backwards)) return false;
+    this.commitRichText(blockId, editor);
+    this.rememberRichSelection();
+    return true;
+  }
+  richEnter(blockId: string, editor: HTMLElement) {
+    if (!this.canEdit || this.mode !== "edit" || this.activeBlockId !== blockId)
+      return false;
+    if (!handleToggleEnter(editor)) return false;
+    this.commitRichText(blockId, editor);
+    this.rememberRichSelection();
+    return true;
   }
 
   async copyCode(code: string, filename: string) {
