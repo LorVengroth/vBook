@@ -37,6 +37,7 @@ import {
 import { DEFAULT_SEED_DATA } from "./seed";
 import { initialSteps, publishWorkspace } from "./sync";
 import { compressImage } from "./images";
+import { fingerprint, preparePull } from "./pull";
 const errorMessage = (e: unknown) =>
   e instanceof Error ? e.message : String(e);
 
@@ -52,6 +53,12 @@ export class WorkspaceController {
   private toastTimer?: ReturnType<typeof setTimeout>;
   private imageOperations = 0;
   private baseRevision: string | null = null;
+  private baseGeneration: number | null = null;
+  private baseFingerprint: string | null = null;
+  private checkingRemote = false;
+  private pulling = false;
+  private lastConflictRevision: string | null = null;
+  pullNotice = "";
   readonly storage = new WorkspaceStorage((status, error) => {
     this.storageStatus = status;
     if (error) this.showToast(error, "error");
@@ -106,7 +113,7 @@ export class WorkspaceController {
     return p?.type === "page" ? p : undefined;
   }
   get canEdit() {
-    return this.ready && !this.syncing;
+    return this.ready && !this.syncing && !this.pulling;
   }
   get shouldWarn() {
     return (
@@ -114,6 +121,7 @@ export class WorkspaceController {
       (this.storage.pending ||
         !!this.captureFailure ||
         this.syncing ||
+        this.pulling ||
         this.imageOperations > 0)
     );
   }
@@ -130,6 +138,8 @@ export class WorkspaceController {
     this.notespaces = meta.notespaces;
     this.activeNotespaceId = meta.activeNotespaceId;
     this.baseRevision = meta.baseRevision ?? null;
+    this.baseGeneration = meta.baseGeneration ?? null;
+    this.baseFingerprint = meta.baseFingerprint ?? null;
     if (!this.currentNs) throw Error("Workspace contains no Notespace.");
     this.activeNotespaceId = this.currentNs.id;
     this.knownKeys = new Set(allPages(this.notespaces).map((p) => p.key));
@@ -184,6 +194,8 @@ export class WorkspaceController {
             notespaces: remote.notespaces,
             activeNotespaceId: remote.activeNotespaceId,
             baseRevision: remote.revision,
+            baseGeneration: remote.generation ?? 0,
+            baseFingerprint: await fingerprint(remote.notespaces),
           });
         else {
           this.notespaces = this.readLegacy() || [seedNotespace()];
@@ -205,6 +217,7 @@ export class WorkspaceController {
       this.loading = false;
       this.emit();
       await this.loadActivePage();
+      void this.pullLatest();
     } catch (e) {
       this.ready = false;
       this.loading = false;
@@ -233,6 +246,8 @@ export class WorkspaceController {
         notespaces: metadata(this.notespaces),
         activeNotespaceId: this.activeNotespaceId,
         baseRevision: this.baseRevision,
+        baseGeneration: this.baseGeneration,
+        baseFingerprint: this.baseFingerprint,
       };
       this.storage.queueMeta(meta, next);
     } catch (e) {
@@ -785,6 +800,111 @@ export class WorkspaceController {
       this.showToast(errorMessage(e), "error");
     }
   }
+  private reportPullConflict(revision: string, message: string) {
+    this.pullNotice = message;
+    if (this.lastConflictRevision !== revision) {
+      this.lastConflictRevision = revision;
+      this.showToast(message, "error");
+    } else this.emit();
+  }
+
+  /** Fetch only the deployed index first; pull page bodies lazily after safe adoption. */
+  async pullLatest(): Promise<boolean> {
+    if (
+      !this.started ||
+      !this.canEdit ||
+      this.checkingRemote ||
+      this.dialog ||
+      this.imageOperations
+    )
+      return false;
+    this.checkingRemote = true;
+    try {
+      const remote = await publishedIndex();
+      if (
+        !remote ||
+        !this.started ||
+        !this.canEdit ||
+        this.dialog ||
+        this.imageOperations
+      )
+        return false;
+      const generation = remote.generation ?? 0;
+
+      // Legacy V4 can establish a baseline only when its saved revision still matches.
+      // Compare against remote, not against potentially edited local metadata.
+      if (remote.revision === this.baseRevision) {
+        if (this.baseFingerprint === null || this.baseGeneration === null) {
+          this.pulling = true;
+          this.emit();
+          this.baseFingerprint = await fingerprint(remote.notespaces);
+          this.baseGeneration = generation;
+          this.saveMetadata();
+          await this.storage.flush();
+        }
+        this.pullNotice = "";
+        this.lastConflictRevision = null;
+        return false;
+      }
+
+      // A deployment can briefly serve an older index after a successful push.
+      if (this.baseGeneration !== null && generation < this.baseGeneration)
+        return false;
+      if (
+        this.baseFingerprint === null ||
+        this.baseGeneration === null ||
+        generation <= this.baseGeneration
+      ) {
+        this.reportPullConflict(
+          remote.revision,
+          "New index detected, but the local revision cannot be verified. Export local notes before resolving the conflict.",
+        );
+        return false;
+      }
+
+      this.pulling = true;
+      this.emit(); // block editing during the short local transaction, not during the network request
+      await this.storage.flush();
+      if (
+        this.captureFailure ||
+        this.storageStatus === "Save failed" ||
+        this.storage.drafts.size > 0 ||
+        (await fingerprint(this.notespaces)) !== this.baseFingerprint
+      ) {
+        this.reportPullConflict(
+          remote.revision,
+          "GitHub has newer notes. Local changes are protected; export a backup before reconciling.",
+        );
+        return false;
+      }
+      const { meta, live, invalidate } = await preparePull(
+        remote,
+        this.notespaces,
+        this.activeNotespaceId,
+      );
+      this.loadRequest?.abort();
+      await this.storage.adoptRemote(meta, live, invalidate);
+      if (!this.started) return false;
+      this.restore(meta);
+      this.activeBlockId = null;
+      this.pullNotice = "";
+      this.lastConflictRevision = null;
+      this.pulling = false;
+      this.showToast("Updated from GitHub");
+      await this.loadActivePage();
+      return true;
+    } catch (e) {
+      // Offline or a failed refresh must never discard the saved local workspace.
+      if (this.pulling)
+        this.showToast("Pull failed: " + errorMessage(e), "error");
+      return false;
+    } finally {
+      this.pulling = false;
+      this.checkingRemote = false;
+      this.emit();
+    }
+  }
+
   async sync(password: string) {
     if (!this.canEdit) return;
     if (this.captureFailure) {
@@ -835,6 +955,10 @@ export class WorkspaceController {
       for (const p of allPages(this.notespaces))
         if (changed.has(p.key)) Object.assign(p, changed.get(p.key));
       this.baseRevision = index.revision;
+      this.baseGeneration = index.generation ?? 0;
+      this.baseFingerprint = await fingerprint(index.notespaces);
+      this.pullNotice = "";
+      this.lastConflictRevision = null;
       this.saveMetadata();
       for (const p of allPages(this.notespaces))
         if (changed.has(p.key)) await this.storage.markClean(p);
