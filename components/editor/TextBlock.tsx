@@ -20,8 +20,9 @@ export default function TextBlock({
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (el.innerHTML !== block.content)
-      el.innerHTML = safeRichHTML(block.content);
+    const sanitized = safeRichHTML(block.content);
+    // Different browser serializations of safe inline styles must not destroy selection.
+    if (safeRichHTML(el.innerHTML) !== sanitized) el.innerHTML = sanitized;
   }, [block.id, block.content, editable]);
   const editor = (
     <div
@@ -40,17 +41,36 @@ export default function TextBlock({
       }}
       onFocus={() => editable && s.setActiveBlock(block.id)}
       onInput={(e) => {
-        if (editable)
-          s.updateBlock(block.id, { content: e.currentTarget.innerHTML });
+        if (editable) {
+          s.commitRichText(block.id, e.currentTarget);
+          s.rememberRichSelection();
+        }
       }}
       onBlur={(e) => {
-        if (editable) {
-          const sanitized = safeRichHTML(e.currentTarget.innerHTML);
-          if (sanitized !== e.currentTarget.innerHTML) {
-            e.currentTarget.innerHTML = sanitized;
-            s.updateBlock(block.id, { content: sanitized });
-          }
-        }
+        if (editable) s.commitRichText(block.id, e.currentTarget);
+      }}
+      onPaste={(e) => {
+        if (!editable || !s.canEdit) return;
+        // The workspace's existing paste handler manages real image files.
+        if (
+          Array.from(e.clipboardData.items).some((item) =>
+            item.type.startsWith("image/"),
+          )
+        )
+          return;
+        const html = e.clipboardData.getData("text/html");
+        if (!html) return;
+        e.preventDefault();
+        const clean = safeRichHTML(html);
+        if (clean) document.execCommand("insertHTML", false, clean);
+        else
+          document.execCommand(
+            "insertText",
+            false,
+            e.clipboardData.getData("text/plain"),
+          );
+        s.commitRichText(block.id, e.currentTarget);
+        s.rememberRichSelection();
       }}
     />
   );
