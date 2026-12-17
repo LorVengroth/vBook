@@ -47,6 +47,7 @@ type ApiResult = {
   error?: string;
   sha?: string;
   revision?: string | null;
+  generation?: number;
   commitSha?: string;
   deletedPages?: number;
   deletedImages?: number;
@@ -122,6 +123,7 @@ export async function publishWorkspace(input: SyncInput) {
   const index: WorkspaceIndex = {
     format: FORMAT,
     revision: key(),
+    generation: (status.generation ?? 0) + 1,
     activeNotespaceId,
     notespaces: metadata(notespaces),
   };
