@@ -59,6 +59,8 @@ export interface Notespace {
 export interface WorkspaceIndex {
   format: "vbook-workspace-v3";
   revision: string;
+  /** Monotonic revision number; absent in older V4 indexes. */
+  generation?: number;
   activeNotespaceId: string;
   notespaces: Notespace[];
 }
@@ -67,6 +69,8 @@ export interface LocalMeta {
   notespaces: Notespace[];
   activeNotespaceId: string;
   baseRevision: string | null;
+  baseGeneration?: number | null;
+  baseFingerprint?: string | null;
   sequence?: number;
 }
 export type StoredBlock =
