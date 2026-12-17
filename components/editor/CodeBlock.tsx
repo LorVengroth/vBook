@@ -52,6 +52,7 @@ export default function CodeBlock({
               <input
                 type="text"
                 className="vscode-file-input"
+                readOnly={!s.canEdit}
                 value={block.filename}
                 placeholder="Filename"
                 onChange={(e) =>
@@ -66,6 +67,7 @@ export default function CodeBlock({
             {edit ? (
               <select
                 className="vscode-lang-sel"
+                disabled={!s.canEdit}
                 value={lang}
                 onChange={(e) =>
                   s.updateBlock(block.id, { language: e.target.value })
@@ -113,6 +115,7 @@ export default function CodeBlock({
                 autoCapitalize="off"
                 autoComplete="off"
                 autoCorrect="off"
+                readOnly={!s.canEdit}
                 value={raw}
                 onFocus={() => s.setActiveBlock(block.id)}
                 onChange={(e) =>
@@ -127,7 +130,8 @@ export default function CodeBlock({
                     gutter.current.scrollTop = e.currentTarget.scrollTop;
                 }}
                 onKeyDown={(e) => {
-                  if (e.key !== "Tab" && e.key !== "Enter") return;
+                  if (!s.canEdit || (e.key !== "Tab" && e.key !== "Enter"))
+                    return;
                   e.preventDefault();
                   const ta = e.currentTarget,
                     begin = ta.selectionStart,
