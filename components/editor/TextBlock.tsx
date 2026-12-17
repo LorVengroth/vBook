@@ -4,6 +4,7 @@ import type { TextBlock as TextBlockData } from "@/types/workspace";
 import { useWorkspace } from "@/hooks/useWorkspace";
 import { safeRichHTML } from "@/lib/workspace/rich-text";
 import BlockActions from "./BlockActions";
+import { toggleSummaryAt } from "@/lib/workspace/nested-lists";
 export default function TextBlock({
   block,
   index,
@@ -40,6 +41,34 @@ export default function TextBlock({
         color: block.color || "#e2e8f0",
       }}
       onFocus={() => editable && s.setActiveBlock(block.id)}
+      onKeyDown={(e) => {
+        if (
+          !editable ||
+          !s.canEdit ||
+          e.nativeEvent.isComposing ||
+          e.ctrlKey ||
+          e.metaKey ||
+          e.altKey
+        )
+          return;
+        if (e.key === "Tab" && s.richTab(block.id, e.currentTarget, e.shiftKey))
+          e.preventDefault();
+        else if (
+          e.key === "Enter" &&
+          !e.shiftKey &&
+          s.richEnter(block.id, e.currentTarget)
+        )
+          e.preventDefault();
+      }}
+      onClick={(e) => {
+        if (!editable || !s.canEdit) return;
+        if (toggleSummaryAt(e.currentTarget, e.target, e.clientX)) {
+          e.preventDefault();
+          s.commitRichText(block.id, e.currentTarget);
+          s.rememberRichSelection();
+        }
+      }}
+
       onInput={(e) => {
         if (editable) {
           s.commitRichText(block.id, e.currentTarget);
