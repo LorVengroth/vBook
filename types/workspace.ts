@@ -1,0 +1,108 @@
+export type NodeKind = "folder" | "page";
+export type BlockKind = "text" | "code" | "image";
+export type EditorMode = "edit" | "preview";
+export interface TextBlock {
+  id: string;
+  type: "text";
+  content: string;
+  fontSize: string;
+  color: string;
+}
+export interface CodeBlock {
+  id: string;
+  type: "code";
+  filename: string;
+  language: string;
+  code: string;
+}
+export interface ImageBlock {
+  id: string;
+  type: "image";
+  src: string;
+  width: string;
+  align: "left" | "center" | "right";
+  caption: string;
+  captionColor: string;
+  captionSize: string;
+}
+export type Block = TextBlock | CodeBlock | ImageBlock;
+export interface FolderNode {
+  id: string;
+  type: "folder";
+  title: string;
+  expanded: boolean;
+  children: WorkspaceNode[];
+}
+export interface PageNode {
+  id: string;
+  type: "page";
+  title: string;
+  titleColor: string;
+  subtitle: string;
+  updatedAt: string;
+  /** Stable storage key; rev is the content-addressed Git blob SHA. */
+  key: string;
+  rev?: string;
+  images?: string[];
+  blockCount: number;
+  blocks?: Block[];
+}
+export type WorkspaceNode = FolderNode | PageNode;
+export interface Notespace {
+  id: string;
+  name: string;
+  isDefault: boolean;
+  treeData: WorkspaceNode[];
+  activeNodeId: string | null;
+  updatedAt: string;
+}
+export interface WorkspaceIndex {
+  format: "vbook-workspace-v3";
+  revision: string;
+  activeNotespaceId: string;
+  notespaces: Notespace[];
+}
+export interface LocalMeta {
+  format: "vbook-workspace-v3";
+  notespaces: Notespace[];
+  activeNotespaceId: string;
+  baseRevision: string | null;
+  sequence?: number;
+}
+export type StoredBlock =
+  Block | (Omit<ImageBlock, "src"> & { localImage: string });
+export interface StoredPage {
+  key: string;
+  dirty: 0 | 1;
+  blocks: StoredBlock[];
+}
+export interface PageSnapshot {
+  record: StoredPage;
+  images: Map<string, Blob>;
+}
+export interface SyncStep {
+  id: string;
+  label: string;
+  status: "idle" | "active" | "done" | "fail";
+  detail: string;
+}
+export type Dialog =
+  | {
+      kind: "node";
+      parentId: string | null;
+      nodeType: NodeKind;
+      renameId?: string;
+      name: string;
+    }
+  | {
+      kind: "notespace";
+      action: "create" | "rename" | "import";
+      name: string;
+      imported?: unknown[];
+    }
+  | {
+      kind: "confirm";
+      title: string;
+      description: string;
+      confirm: () => void;
+    };

@@ -1,0 +1,878 @@
+import type {
+  Block,
+  BlockKind,
+  Dialog,
+  EditorMode,
+  LocalMeta,
+  NodeKind,
+  Notespace,
+  PageNode,
+  SyncStep,
+  WorkspaceNode,
+} from "@/types/workspace";
+import {
+  WorkspaceStorage,
+  publishedIndex,
+  type StorageStatus,
+} from "./storage";
+import {
+  allPages,
+  DEFAULT_NOTESPACE_ID,
+  deleteNode,
+  findNode,
+  firstNode,
+  FORMAT,
+  id,
+  LEGACY_KEY,
+  metadata,
+  newBlock,
+  newNode,
+  newNotespace,
+  nodePath,
+  normalizeTree,
+  now,
+  pages,
+  seedNotespace,
+} from "./tree";
+import { DEFAULT_SEED_DATA } from "./seed";
+import { initialSteps, publishWorkspace } from "./sync";
+import { compressImage } from "./images";
+const errorMessage = (e: unknown) =>
+  e instanceof Error ? e.message : String(e);
+
+/** UI-independent state/controller. React components subscribe to a version, not to DOM globals. */
+export class WorkspaceController {
+  private listeners = new Set<() => void>();
+  private version = 0;
+  private started = false;
+  private closing?: Promise<void>;
+  private captureFailure: string | null = null;
+  private loadRequest?: AbortController;
+  private knownKeys = new Set<string>();
+  private toastTimer?: ReturnType<typeof setTimeout>;
+  private imageOperations = 0;
+  private baseRevision: string | null = null;
+  readonly storage = new WorkspaceStorage((status, error) => {
+    this.storageStatus = status;
+    if (error) this.showToast(error, "error");
+    this.emit();
+  });
+  notespaces: Notespace[] = [];
+  activeNotespaceId = DEFAULT_NOTESPACE_ID;
+  activeBlockId: string | null = null;
+  mode: EditorMode = "edit";
+  view: "workspace" | "github-sync" = "workspace";
+  search = "";
+  rail = false;
+  mobileOpen = false;
+  ready = false;
+  loading = true;
+  startupError = "";
+  pageError = "";
+  storageStatus: StorageStatus = "Loading…";
+  dialog: Dialog | null = null;
+  toast: { message: string; type: "success" | "error" } | null = null;
+  syncing = false;
+  syncError = "";
+  syncSteps: SyncStep[] = initialSteps();
+  lastSyncedAt = "";
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+  getSnapshot = () => this.version;
+  getServerSnapshot = () => 0;
+  emit() {
+    this.version++;
+    for (const listener of this.listeners) listener();
+  }
+  get currentNs() {
+    return (
+      this.notespaces.find((n) => n.id === this.activeNotespaceId) ||
+      this.notespaces[0]
+    );
+  }
+  get tree() {
+    return this.currentNs?.treeData || [];
+  }
+  get activeNodeId() {
+    return this.currentNs?.activeNodeId || null;
+  }
+  get activeNode() {
+    return findNode(this.tree, this.activeNodeId);
+  }
+  get activePage(): PageNode | undefined {
+    const p = this.activeNode;
+    return p?.type === "page" ? p : undefined;
+  }
+  get canEdit() {
+    return this.ready && !this.syncing;
+  }
+  get shouldWarn() {
+    return (
+      this.ready &&
+      (this.storage.pending ||
+        !!this.captureFailure ||
+        this.syncing ||
+        this.imageOperations > 0)
+    );
+  }
+  showToast(message: string, type: "success" | "error" = "success") {
+    this.toast = { message, type };
+    clearTimeout(this.toastTimer);
+    this.emit();
+    this.toastTimer = setTimeout(() => {
+      this.toast = null;
+      this.emit();
+    }, 2400);
+  }
+  private restore(meta: LocalMeta) {
+    this.notespaces = meta.notespaces;
+    this.activeNotespaceId = meta.activeNotespaceId;
+    this.baseRevision = meta.baseRevision ?? null;
+    if (!this.currentNs) throw Error("Workspace contains no Notespace.");
+    this.activeNotespaceId = this.currentNs.id;
+    this.knownKeys = new Set(allPages(this.notespaces).map((p) => p.key));
+    if (this.currentNs.activeNodeId && !this.activeNode)
+      this.currentNs.activeNodeId = null;
+  }
+  private readLegacy(): Notespace[] | null {
+    const raw = localStorage.getItem(LEGACY_KEY);
+    if (!raw) return null;
+    const old = JSON.parse(raw);
+    const spaces = Array.isArray(old?.notespaces)
+      ? old.notespaces
+      : Array.isArray(old) && old.every((n) => Array.isArray(n.treeData))
+        ? old
+        : null;
+    if (spaces?.length)
+      return spaces.map((ns: Partial<Notespace>) => ({
+        id: ns.id || id("ns"),
+        name: ns.name || "My Review",
+        isDefault: !!ns.isDefault,
+        treeData: normalizeTree(ns.treeData),
+        activeNodeId: ns.activeNodeId ?? null,
+        updatedAt: ns.updatedAt || now(),
+      }));
+    const data =
+      old?.treeData || old?.data || (Array.isArray(old) ? old : null);
+    if (!Array.isArray(data))
+      throw Error("Legacy data format is unknown. Export a JSON backup first.");
+    return [
+      {
+        id: DEFAULT_NOTESPACE_ID,
+        name: "My Review",
+        isDefault: true,
+        treeData: normalizeTree(data),
+        activeNodeId: null,
+        updatedAt: now(),
+      },
+    ];
+  }
+  async start() {
+    if (this.started) return;
+    this.started = true;
+    if (this.closing) await this.closing;
+    try {
+      const local = await this.storage.open();
+      if (local) this.restore(local);
+      else {
+        const remote = await publishedIndex();
+        if (remote)
+          this.restore({
+            format: FORMAT,
+            notespaces: remote.notespaces,
+            activeNotespaceId: remote.activeNotespaceId,
+            baseRevision: remote.revision,
+          });
+        else {
+          this.notespaces = this.readLegacy() || [seedNotespace()];
+          this.activeNotespaceId = this.notespaces[0].id;
+          if (this.currentNs?.activeNodeId && !this.activeNode)
+            this.currentNs.activeNodeId = null;
+        }
+        this.saveMetadata();
+        await this.storage.flush();
+      }
+      try {
+        this.lastSyncedAt =
+          JSON.parse(
+            localStorage.getItem("vengroth_devreview_github_sync_v1") || "{}",
+          ).lastSyncedAt || "";
+      } catch {}
+      this.ready = true;
+      this.storageStatus = "Saved";
+      this.loading = false;
+      this.emit();
+      await this.loadActivePage();
+    } catch (e) {
+      this.ready = false;
+      this.loading = false;
+      this.storageStatus = "Storage unavailable";
+      this.startupError = errorMessage(e);
+      this.emit();
+    }
+  }
+  async dispose() {
+    this.started = false;
+    this.loadRequest?.abort();
+    clearTimeout(this.toastTimer);
+    this.closing = this.storage.close();
+    await this.closing;
+  }
+  private saveMetadata() {
+    try {
+      const next = new Set<string>();
+      for (const p of allPages(this.notespaces)) {
+        next.add(p.key);
+        if (!this.knownKeys.has(p.key) && p.blocks) this.storage.queuePage(p);
+      }
+      this.knownKeys = next;
+      const meta: LocalMeta = {
+        format: FORMAT,
+        notespaces: metadata(this.notespaces),
+        activeNotespaceId: this.activeNotespaceId,
+        baseRevision: this.baseRevision,
+      };
+      this.storage.queueMeta(meta, next);
+    } catch (e) {
+      this.captureFailure = errorMessage(e);
+      this.storageStatus = "Save failed";
+      this.showToast(this.captureFailure, "error");
+    }
+    this.emit();
+  }
+  private savePage(p: PageNode) {
+    const count = p.blocks?.length || 0,
+      date = new Date().toLocaleDateString();
+    const metadataChanged = p.blockCount !== count || p.updatedAt !== date;
+    p.blockCount = count;
+    p.updatedAt = date;
+    try {
+      this.storage.queuePage(p);
+      if (metadataChanged) this.saveMetadata();
+    } catch (e) {
+      this.captureFailure = errorMessage(e);
+      this.storageStatus = "Save failed";
+      this.showToast(this.captureFailure, "error");
+    }
+    this.emit();
+  }
+  private releasePages() {
+    if (this.captureFailure) return; // keep in-memory notes available for backup after failed capture
+    const active = this.activePage;
+    for (const p of allPages(this.notespaces))
+      if (p !== active && p.blocks) delete p.blocks;
+  }
+  async loadActivePage() {
+    this.loadRequest?.abort();
+    this.pageError = "";
+    const p = this.activePage;
+    this.releasePages();
+    this.emit();
+    if (!p || p.blocks || this.view !== "workspace") return;
+    const controller = new AbortController();
+    this.loadRequest = controller;
+    try {
+      const blocks = await this.storage.pageData(p, false, controller.signal);
+      if (
+        controller.signal.aborted ||
+        p !== this.activePage ||
+        this.view !== "workspace"
+      )
+        return;
+      p.blocks = blocks;
+      p.blockCount = blocks.length;
+      this.emit();
+    } catch (e) {
+      if (!controller.signal.aborted) {
+        this.pageError = errorMessage(e);
+        this.emit();
+      }
+    }
+  }
+  selectNode(id: string | null) {
+    if (!this.canEdit || !this.currentNs) return;
+    const n = findNode(this.tree, id);
+    if (id && !n) return;
+    if (n?.type === "folder")
+      n.expanded = id === this.activeNodeId ? !n.expanded : true;
+    this.currentNs.activeNodeId = id;
+    this.view = "workspace";
+    this.activeBlockId = null;
+    if (n?.type === "page") this.mobileOpen = false;
+    this.saveMetadata();
+    void this.loadActivePage();
+  }
+  toggleFolder(n: WorkspaceNode) {
+    if (this.canEdit && n.type === "folder") {
+      n.expanded = !n.expanded;
+      this.saveMetadata();
+    }
+  }
+  back() {
+    const path = nodePath(this.tree, this.activeNodeId);
+    this.selectNode(path.length > 1 ? path[path.length - 2].id : null);
+  }
+  switchNotespace(id: string) {
+    if (
+      !this.canEdit ||
+      !this.notespaces.some((n) => n.id === id) ||
+      id === this.activeNotespaceId
+    )
+      return;
+    this.activeNotespaceId = id;
+    this.currentNs.activeNodeId = null;
+    this.activeBlockId = null;
+    this.view = "workspace";
+    this.saveMetadata();
+    void this.loadActivePage();
+    this.showToast('Switched to Notespace "' + this.currentNs.name + '"');
+  }
+  setSearch(value: string) {
+    this.search = value;
+    this.emit();
+  }
+  toggleRail() {
+    this.rail = !this.rail;
+    this.emit();
+  }
+  setMobile(open: boolean) {
+    this.mobileOpen = open;
+    this.emit();
+  }
+  setMode(mode: EditorMode) {
+    if (this.canEdit) {
+      this.mode = mode;
+      this.emit();
+    }
+  }
+  setActiveBlock(id: string | null) {
+    this.activeBlockId = id;
+    this.emit();
+  }
+  toggleSync() {
+    if (!this.canEdit) return;
+    this.view = this.view === "workspace" ? "github-sync" : "workspace";
+    this.mobileOpen = false;
+    this.syncError = "";
+    this.emit();
+    if (this.view === "workspace") void this.loadActivePage();
+  }
+  closeSync() {
+    if (this.view === "github-sync") this.toggleSync();
+  }
+  openNode(parentId: string | null, nodeType: NodeKind = "folder") {
+    if (this.canEdit) {
+      this.dialog = { kind: "node", parentId, nodeType, name: "" };
+      this.emit();
+    }
+  }
+  renameNode(id: string) {
+    const n = findNode(this.tree, id);
+    if (n && this.canEdit) {
+      this.dialog = {
+        kind: "node",
+        nodeType: n.type,
+        parentId: null,
+        renameId: id,
+        name: n.title,
+      };
+      this.emit();
+    }
+  }
+  setNodeType(type: NodeKind) {
+    if (this.dialog?.kind === "node") {
+      this.dialog.nodeType = type;
+      this.emit();
+    }
+  }
+  openNotespace(action: "create" | "rename") {
+    if (!this.canEdit) return;
+    this.dialog = {
+      kind: "notespace",
+      action,
+      name: action === "rename" ? this.currentNs?.name || "" : "",
+    };
+    this.emit();
+  }
+  async importJSON(file: File) {
+    if (!this.canEdit) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      const imported = Array.isArray(parsed) ? parsed : parsed.data;
+      if (!Array.isArray(imported)) throw Error("Invalid JSON structure");
+      const name =
+        typeof parsed.notespaceName === "string"
+          ? parsed.notespaceName + " (Imported)"
+          : file.name.replace(/\.json$/i, "").replace(/[_-]+/g, " ") +
+            " (Imported)";
+      this.dialog = { kind: "notespace", action: "import", name, imported };
+      this.emit();
+    } catch (e) {
+      this.showToast("Invalid JSON backup: " + errorMessage(e), "error");
+    }
+  }
+  setDialogName(name: string) {
+    if (this.dialog?.kind === "node" || this.dialog?.kind === "notespace") {
+      this.dialog.name = name;
+      this.emit();
+    }
+  }
+  closeDialog() {
+    this.dialog = null;
+    this.emit();
+  }
+  submitDialog() {
+    if (!this.canEdit || !this.dialog) return;
+    const d = this.dialog;
+    if (d.kind === "confirm") {
+      this.closeDialog();
+      d.confirm();
+      return;
+    }
+    const name = d.name.trim();
+    if (!name) return;
+    if (d.kind === "node") {
+      if (d.renameId) {
+        const node = findNode(this.tree, d.renameId);
+        if (node) node.title = name;
+        this.closeDialog();
+        this.saveMetadata();
+        this.showToast("Renamed");
+        return;
+      }
+      const node = newNode(d.nodeType, name);
+      if (d.parentId) {
+        const parent = findNode(this.tree, d.parentId);
+        if (parent?.type !== "folder") {
+          this.showToast("Parent folder no longer exists.", "error");
+          return;
+        }
+        parent.children.push(node);
+        parent.expanded = true;
+      } else this.tree.push(node);
+      this.currentNs.activeNodeId = node.id;
+      this.view = "workspace";
+      this.activeBlockId = null;
+      this.closeDialog();
+      this.saveMetadata();
+      void this.loadActivePage();
+      this.showToast("Created " + node.type + ' "' + name + '"');
+    } else {
+      if (d.action === "rename") {
+        this.currentNs.name = name;
+        this.closeDialog();
+        this.saveMetadata();
+        this.showToast('Renamed Notespace to "' + name + '"');
+        return;
+      }
+      const ns =
+        d.action === "import"
+          ? {
+              id: id("ns"),
+              name,
+              isDefault: false,
+              treeData: normalizeTree(d.imported, true),
+              activeNodeId: null,
+              updatedAt: now(),
+            }
+          : newNotespace(name);
+      if (d.action === "import") ns.activeNodeId = firstNode(ns.treeData);
+      this.notespaces.push(ns);
+      this.activeNotespaceId = ns.id;
+      this.activeBlockId = null;
+      this.view = "workspace";
+      this.closeDialog();
+      this.saveMetadata();
+      void this.loadActivePage();
+      this.showToast(
+        (d.action === "import"
+          ? "Imported into new Notespace "
+          : "Created Notespace ") +
+          '"' +
+          name +
+          '"',
+      );
+    }
+  }
+  private confirmation(
+    title: string,
+    description: string,
+    confirm: () => void,
+  ) {
+    if (this.canEdit) {
+      this.dialog = { kind: "confirm", title, description, confirm };
+      this.emit();
+    }
+  }
+  requestDeleteNode(node: WorkspaceNode) {
+    this.confirmation(
+      node.type === "folder" ? "Delete Folder?" : "Delete Lesson Page?",
+      node.type === "folder"
+        ? 'Delete folder "' +
+            node.title +
+            '" and all nested folders and pages inside it?'
+        : 'Delete lesson page "' + node.title + '"?',
+      () => {
+        deleteNode(this.tree, node.id);
+        if (this.activeNodeId && !this.activeNode)
+          this.currentNs.activeNodeId = null;
+        this.activeBlockId = null;
+        this.saveMetadata();
+        void this.loadActivePage();
+        this.showToast('Deleted "' + node.title + '"');
+      },
+    );
+  }
+  requestDeleteNotespace() {
+    const ns = this.currentNs;
+    if (!ns) return;
+    this.confirmation(
+      "Delete Notespace?",
+      'Delete Notespace "' +
+        ns.name +
+        '" and all folders and pages inside it? ' +
+        (this.notespaces.length === 1
+          ? "An empty My Review workspace will be created."
+          : "Your other Notespaces remain untouched."),
+      () => {
+        this.notespaces = this.notespaces.filter((n) => n.id !== ns.id);
+        if (!this.notespaces.length)
+          this.notespaces = [
+            {
+              id: id("ns"),
+              name: "My Review",
+              isDefault: true,
+              treeData: [],
+              activeNodeId: null,
+              updatedAt: now(),
+            },
+          ];
+        const fallback =
+          this.notespaces.find((n) => n.isDefault) || this.notespaces[0];
+        fallback.isDefault = true;
+        this.activeNotespaceId = fallback.id;
+        this.activeBlockId = null;
+        this.saveMetadata();
+        void this.loadActivePage();
+        this.showToast('Deleted Notespace "' + ns.name + '"');
+      },
+    );
+  }
+  resetDemo() {
+    this.confirmation(
+      "Reset Active Notespace?",
+      'Reset "' +
+        this.currentNs?.name +
+        '" to the default SE curriculum? Other Notespaces stay untouched.',
+      () => {
+        this.currentNs.treeData = normalizeTree(DEFAULT_SEED_DATA, true);
+        this.currentNs.activeNodeId = null;
+        this.activeBlockId = null;
+        this.saveMetadata();
+        void this.loadActivePage();
+        this.showToast("Restored default curriculum");
+      },
+    );
+  }
+  setTitle(title: string) {
+    const n = this.activeNode;
+    if (!n || !this.canEdit) return;
+    n.title =
+      title || (n.type === "folder" ? "Untitled Folder" : "Untitled Page");
+    if (n.type === "page") n.updatedAt = new Date().toLocaleDateString();
+    this.saveMetadata();
+  }
+  setSubtitle(subtitle: string) {
+    const p = this.activePage;
+    if (p && this.canEdit) {
+      p.subtitle = subtitle;
+      this.saveMetadata();
+    }
+  }
+  addBlock(kind: BlockKind) {
+    const p = this.activePage;
+    if (!p?.blocks || !this.canEdit) return;
+    const b = newBlock(kind);
+    p.blocks.push(b);
+    this.activeBlockId = b.id;
+    this.savePage(p);
+    setTimeout(
+      () =>
+        document
+          .getElementById(
+            kind === "text"
+              ? "block-editor-" + b.id
+              : kind === "code"
+                ? "code-textarea-" + b.id
+                : "",
+          )
+          ?.focus(),
+      30,
+    );
+  }
+  updateBlock(id: string, patch: Partial<Block>) {
+    const p = this.activePage,
+      b = p?.blocks?.find((b) => b.id === id);
+    if (p && b && this.canEdit) {
+      Object.assign(b, patch);
+      this.savePage(p);
+    }
+  }
+  removeBlock(id: string) {
+    const p = this.activePage;
+    if (!p?.blocks || !this.canEdit) return;
+    p.blocks = p.blocks.filter((b) => b.id !== id);
+    if (this.activeBlockId === id) this.activeBlockId = null;
+    this.savePage(p);
+    this.showToast("Block removed");
+  }
+  moveBlock(id: string, offset: number) {
+    const p = this.activePage;
+    if (!p?.blocks || !this.canEdit) return;
+    const i = p.blocks.findIndex((b) => b.id === id),
+      to = i + offset;
+    if (i < 0 || to < 0 || to >= p.blocks.length) return;
+    [p.blocks[i], p.blocks[to]] = [p.blocks[to], p.blocks[i]];
+    this.savePage(p);
+  }
+  applyStyle(prop: "color" | "fontSize", value: string) {
+    const p = this.activePage;
+    if (!p?.blocks || !this.canEdit) return;
+    if (this.activeBlockId === "PAGE_TITLE" && prop === "color") {
+      p.titleColor = value;
+      this.saveMetadata();
+      return;
+    }
+    const b =
+      p.blocks.find((b) => b.type === "text" && b.id === this.activeBlockId) ||
+      p.blocks.find((b) => b.type === "text");
+    if (b && b.type === "text") {
+      b[prop] = value;
+      this.savePage(p);
+    } else if (prop === "color") {
+      p.titleColor = value;
+      this.saveMetadata();
+    }
+  }
+  richCommand(cmd: string) {
+    if (!this.canEdit) return;
+    document.execCommand(cmd, false);
+    if (this.activeBlockId && this.activeBlockId !== "PAGE_TITLE") {
+      const el = document.getElementById("block-editor-" + this.activeBlockId);
+      if (el) this.updateBlock(this.activeBlockId, { content: el.innerHTML });
+    }
+  }
+  async copyCode(code: string, filename: string) {
+    try {
+      await navigator.clipboard.writeText(code);
+      this.showToast("Copied " + filename);
+    } catch {
+      const el = document.createElement("textarea");
+      el.value = code;
+      el.style.position = "fixed";
+      el.style.left = "-9999px";
+      document.body.appendChild(el);
+      el.select();
+      try {
+        if (!document.execCommand("copy")) throw Error();
+        this.showToast("Copied " + filename);
+      } catch {
+        this.showToast("Failed to copy code", "error");
+      } finally {
+        el.remove();
+      }
+    }
+  }
+  async insertImage(file: File, targetId?: string) {
+    const p = this.activePage;
+    if (!p?.blocks || !this.canEdit) {
+      this.showToast("Open a Lesson Page first to insert images.", "error");
+      return;
+    }
+    this.imageOperations++;
+    try {
+      const src = await compressImage(file);
+      if (p !== this.activePage || !p.blocks || !this.canEdit) {
+        this.showToast(
+          "Open the same page before inserting an image.",
+          "error",
+        );
+        return;
+      }
+      const target = targetId
+        ? p.blocks.find((b) => b.id === targetId)
+        : undefined;
+      if (targetId && target?.type !== "image")
+        throw Error("Image block no longer exists.");
+      const caption =
+        file.name && file.name !== "image.png"
+          ? file.name.replace(/\.[^/.]+$/, "")
+          : "";
+      if (target?.type === "image") {
+        target.src = src;
+        if (!target.caption) target.caption = caption;
+      } else {
+        const b = newBlock("image");
+        if (b.type === "image") {
+          b.src = src;
+          b.caption = caption;
+          p.blocks.push(b);
+          this.activeBlockId = b.id;
+        }
+      }
+      this.mode = "edit";
+      this.savePage(p);
+      this.showToast("Image inserted");
+    } catch (e) {
+      this.showToast("Could not process image: " + errorMessage(e), "error");
+    } finally {
+      this.imageOperations--;
+    }
+  }
+  pasteImage(file: File) {
+    const b = this.activePage?.blocks?.find(
+      (b) => b.id === this.activeBlockId && b.type === "image" && !b.src,
+    );
+    void this.insertImage(file, b?.id);
+  }
+  async exportJSON() {
+    if (!this.ready) return;
+    const ns = this.currentNs;
+    if (!ns) return;
+    try {
+      const copy = metadata([ns])[0].treeData;
+      const original = new Map(allPages([ns]).map((p) => [p.key, p]));
+      for (const p of pages(copy)) {
+        const data = original.get(p.key)!;
+        p.blocks = await this.storage.pageData(data, true);
+        // Export original, portable backup format, without remote storage references.
+        const record = p as unknown as Record<string, unknown>;
+        delete record.key;
+        delete record.rev;
+        delete record.images;
+        delete record.blockCount;
+      }
+      const payload = {
+        app: "Vengroth DevReview",
+        notespaceName: ns.name,
+        exportedAt: now(),
+        version: 2,
+        data: copy,
+      };
+      const url = URL.createObjectURL(
+        new Blob([JSON.stringify(payload, null, 2)], {
+          type: "application/json",
+        }),
+      );
+      const a = document.createElement("a");
+      a.href = url;
+      a.download =
+        (ns.name
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "_")
+          .replace(/^_|_$/g, "") || "notespace") +
+        "_" +
+        now().slice(0, 10) +
+        ".json";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      this.showToast('Exported "' + ns.name + '" JSON');
+    } catch (e) {
+      this.showToast(errorMessage(e), "error");
+    }
+  }
+  async sync(password: string) {
+    if (!this.canEdit) return;
+    if (this.captureFailure) {
+      this.syncError =
+        "Local data could not be captured. Export a backup before reloading: " +
+        this.captureFailure;
+      this.emit();
+      return;
+    }
+    if (!password) {
+      this.syncError = "Admin password is required.";
+      this.emit();
+      return;
+    }
+    if (this.imageOperations) {
+      this.showToast("Wait for image processing before syncing.", "error");
+      return;
+    }
+    this.syncing = true;
+    this.syncError = "";
+    this.syncSteps = initialSteps();
+    this.emit();
+    let published = false;
+    const progress = (
+      i: number,
+      status: SyncStep["status"],
+      detail: string,
+    ) => {
+      Object.assign(this.syncSteps[i], { status, detail });
+      this.emit();
+    };
+    try {
+      // Capture all metadata changes and flush pending pages before staging.
+      this.saveMetadata();
+      await this.storage.flush();
+      if (this.captureFailure || this.storageStatus === "Save failed")
+        throw Error("Local save failed. Export backup first.");
+      const { index, changed, result } = await publishWorkspace({
+        notespaces: this.notespaces,
+        activeNotespaceId: this.activeNotespaceId,
+        baseRevision: this.baseRevision,
+        dirtyKeys: new Set(this.storage.drafts),
+        readPage: (p) => this.storage.pageData(p),
+        password,
+        progress,
+      });
+      published = true;
+      for (const p of allPages(this.notespaces))
+        if (changed.has(p.key)) Object.assign(p, changed.get(p.key));
+      this.baseRevision = index.revision;
+      this.saveMetadata();
+      for (const p of allPages(this.notespaces))
+        if (changed.has(p.key)) await this.storage.markClean(p);
+      await this.storage.flush();
+      this.lastSyncedAt = new Date().toLocaleString();
+      try {
+        localStorage.setItem(
+          "vengroth_devreview_github_sync_v1",
+          JSON.stringify({
+            lastSyncedAt: this.lastSyncedAt,
+            lastCommitSha: result.commitSha,
+          }),
+        );
+      } catch {}
+      progress(
+        3,
+        "done",
+        "Committed; " +
+          result.deletedPages +
+          " page files and " +
+          result.deletedImages +
+          " image files removed.",
+      );
+      this.showToast("GitHub sync complete");
+    } catch (e) {
+      this.syncError =
+        (published
+          ? "GitHub commit published, but local save failed. Export a backup before reloading: "
+          : "") + errorMessage(e);
+      const step = this.syncSteps.find((s) => s.status === "active");
+      if (step) {
+        step.status = "fail";
+        step.detail = this.syncError;
+      }
+      this.showToast(this.syncError, "error");
+    } finally {
+      this.syncing = false;
+      this.emit();
+    }
+  }
+}
