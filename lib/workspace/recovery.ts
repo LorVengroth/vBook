@@ -19,19 +19,13 @@ export type RecoveryBackup = {
   notespaces: { name: string; data: unknown[] }[];
   unavailable: string[];
 };
-export type PullRecovery =
-  | { phase: "preparing" }
-  | {
-      phase: "ready" | "replacing";
-      url: string;
-      filename: string;
-      unavailable: string[];
-      notespaceCount: number;
-      pageCount: number;
-      targetRevision: string;
-      targetGeneration: number;
-      downloaded: boolean;
-    };
+export type PullRecovery = { phase: "checking" | "preparing" | "replacing" };
+export type LocalRecoveryEntry = {
+  id: string;
+  exportedAt: string;
+  notespaceCount: number;
+  unavailableCount: number;
+};
 
 export function assertNotOlder(
   remote: WorkspaceIndex,
