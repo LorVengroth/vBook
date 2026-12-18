@@ -2533,3 +2533,130 @@
   .command-box .command-copy-btn { padding: 4px 6px; }
 }
 
+/* vBook V4 — Command syntax colors and optional explanation. */
+.command-box.command-enhanced {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+}
+.command-main-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+.command-controls {
+  display: flex;
+  gap: 6px;
+  flex: none;
+  align-items: flex-start;
+}
+.command-box .command-add-note {
+  color: #94a3b8;
+}
+
+/* Same character metrics on the visible text and editable textarea. */
+.command-enhanced .command-field,
+.command-enhanced .command-preview {
+  font-variant-ligatures: none;
+  font-kerning: none;
+  letter-spacing: normal;
+}
+.command-enhanced .command-highlight-mirror {
+  visibility: visible;
+  pointer-events: none;
+  user-select: none;
+  font: inherit;
+  font-variant-ligatures: inherit;
+  font-kerning: inherit;
+  letter-spacing: inherit;
+}
+.command-enhanced .command-highlight-editor {
+  color: transparent;
+  caret-color: #e2e8f0;
+  background: transparent;
+  font-variant-ligatures: inherit;
+  font-kerning: inherit;
+  letter-spacing: inherit;
+}
+.command-enhanced .command-highlight-editor::placeholder {
+  color: #94a3b8;
+}
+.command-enhanced .command-highlight-editor::selection {
+  color: transparent;
+  background: rgba(99, 102, 241, 0.34);
+}
+.cmd-token-command  { color: #6ee7b7; }
+.cmd-token-argument { color: #93c5fd; }
+.cmd-token-flag     { color: #fcd34d; }
+.cmd-token-value    { color: #c4b5fd; }
+.cmd-token-operator { color: #f0abfc; }
+.cmd-token-comment  { color: #94a3b8; }
+
+.command-note-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  min-width: 0;
+  margin-top: 8px;
+  padding-top: 8px;
+  padding-bottom: 1px;
+  border-top: 1px solid rgba(148, 163, 184, 0.12);
+  color: #aebed1;
+  font: 12px/1.65 var(--font-sans);
+}
+.command-note-row > .ico {
+  flex: none;
+  margin-top: 4px;
+}
+.command-note-field,
+.command-note-preview {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.command-note-field {
+  position: relative;
+}
+.command-note-mirror {
+  display: block;
+  visibility: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+}
+.command-note-editor {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  resize: none;
+  overflow: hidden;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.command-note-editor::placeholder {
+  color: #94a3b8;
+}
+@media (max-width: 480px) {
+  .command-main-row { gap: 7px; }
+  .command-controls { gap: 4px; }
+  .command-controls .command-copy-btn span { display: none; }
+}
+/* Keep input text readable in system high-contrast mode. */
+@media (forced-colors: active) {
+  .command-enhanced .command-highlight-mirror { visibility: hidden; }
+  .command-enhanced .command-highlight-editor { color: CanvasText; }
+}
+
+
