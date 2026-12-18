@@ -35,8 +35,8 @@ export function encodePage(p: PageNode, dirty: 0 | 1 = 1): PageSnapshot {
   );
   return { record: { key: p.key, dirty, blocks }, images };
 }
-export async function publishedIndex() {
-  const r = await fetch("/data/index.json", { cache: "no-store" });
+export async function publishedIndex(signal?: AbortSignal) {
+  const r = await fetch("/data/index.json", { cache: "no-store", signal });
   if (r.status === 404) return null;
   if (!r.ok)
     throw Error("Cannot load published index (HTTP " + r.status + ").");
@@ -247,15 +247,24 @@ export class WorkspaceStorage {
     meta: LocalMeta,
     live: Set<string>,
     invalidate: Set<string>,
+    discardLocal = false,
   ) {
     await this.flush();
-    if (this.drafts.size)
+    if (this.drafts.size && !discardLocal)
       throw Error("Local page edits exist; pull cancelled.");
     const next = this.chain.then(async () => {
       this.notify("Saving…");
       try {
-        await this.write(meta, new Map(), live, invalidate);
+        // Manual replacement follows a confirmed backup. Invalidate ALL cached
+        // pages, including dirty pages whose previously published SHA is unchanged.
+        await this.write(
+          meta,
+          new Map(),
+          live,
+          discardLocal ? new Set(live) : invalidate,
+        );
         this.liveKeys = new Set(live);
+        if (discardLocal) this.drafts.clear();
         this.notify("Saved");
       } catch (e) {
         this.notify("Save failed", e instanceof Error ? e.message : String(e));
@@ -282,6 +291,15 @@ export class WorkspaceStorage {
       } else blocks.push(normalizeBlock(b));
     }
     return blocks;
+  }
+  /** Read data actually present on this device; never fetch a published page. */
+  async localPageData(p: PageNode): Promise<Block[] | null> {
+    if (p.blocks) return structuredClone(p.blocks);
+    const pending = this.pendingPages.get(p.key);
+    if (pending) return this.decode(pending.record, pending.images);
+    await this.chain;
+    const local = await this.get<StoredPage>("pages", p.key);
+    return local ? this.decode(local) : null;
   }
   async pageData(
     p: PageNode,
