@@ -15,6 +15,8 @@ export interface CodeBlock {
   filename: string;
   language: string;
   code: string;
+  /** Optional plain-text description for Command Blocks. */
+  note?: string;
 }
 export interface ImageBlock {
   id: string;
