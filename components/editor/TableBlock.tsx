@@ -21,6 +21,7 @@ export default function TableBlock({
 }) {
   const s = useWorkspace();
   const edit = s.mode === "edit";
+  const title = block.title ?? "";
   const [selected, setSelected] = useState({ row: 0, column: 0 });
   const menu = useRef<HTMLDetailsElement>(null);
   const rowCount = block.rows.length;
@@ -92,14 +93,41 @@ export default function TableBlock({
       className={"vbook-table-block" + (edit ? " vbook-table-edit" : "")}
       aria-label="Table block"
     >
-      {edit && (
+      {(edit || title.trim()) && (
         <div className="vbook-table-top">
-          <span className="vbook-table-label">
-            <Icon name="grid" size={15} color="#818cf8" /> Table
-          </span>
-          <div className="vbook-table-actions">
-            <BlockActions id={block.id} index={index} total={total} inline />
+          <div className="vbook-table-label">
+            <Icon name="grid" size={15} color="#818cf8" />
+            {edit ? (
+              <div className="vbook-table-title-field">
+                <span aria-hidden="true" className="vbook-table-title-mirror">
+                  {(title || "Table") + "\n"}
+                </span>
+                <textarea
+                  className="vbook-table-title-input"
+                  aria-label="Table title or question"
+                  title="Type a question or table title"
+                  placeholder="Table"
+                  rows={1}
+                  value={title}
+                  readOnly={!s.canEdit || !!s.dialog}
+                  onFocus={() => {
+                    if (s.canEdit) s.setActiveBlock(block.id);
+                  }}
+                  onChange={(e) => {
+                    if (s.canEdit && !s.dialog)
+                      s.updateBlock(block.id, { title: e.target.value });
+                  }}
+                />
+              </div>
+            ) : (
+              <div className="vbook-table-title-text">{title}</div>
+            )}
           </div>
+          {edit && (
+            <div className="vbook-table-actions">
+              <BlockActions id={block.id} index={index} total={total} inline />
+            </div>
+          )}
         </div>
       )}
       <div
@@ -109,6 +137,7 @@ export default function TableBlock({
       >
         <table
           className="vbook-table-grid"
+          aria-label={title.trim() || "Table"}
           style={{ minWidth: Math.max(280, columnCount * 145) }}
         >
           {block.header && <thead>{renderRow(block.rows[0], 0, true)}</thead>}
