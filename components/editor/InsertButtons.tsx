@@ -57,6 +57,16 @@ export default function InsertButtons({
         )}
         <span>+ Image</span>
       </button>
+      <button
+        type="button"
+        className="ins-btn table"
+        title={bottom ? "Add table at end" : "Add table after selected block"}
+        disabled={!s.canEdit}
+        onClick={() => s.addBlock("table", !bottom)}
+      >
+        <Icon name="grid" size={13} color="#a5b4fc" />
+        <span>+ Table</span>
+      </button>
     </div>
   );
 }
