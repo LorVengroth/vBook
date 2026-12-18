@@ -7,6 +7,7 @@ import type {
   WorkspaceNode,
 } from "@/types/workspace";
 import { DEFAULT_SEED_DATA } from "./seed";
+import { blankTable, normalizeTableRows } from "./table";
 export const FORMAT = "vbook-workspace-v3" as const;
 export const DEFAULT_NOTESPACE_ID = "ns-my-review";
 export const LEGACY_KEY = "vengroth_devreview_notespaces_v1";
@@ -115,7 +116,9 @@ export function matches(n: WorkspaceNode, query: string): boolean {
               ? b.content
               : b.type === "code"
                 ? [b.code, b.filename, b.note || ""].join(" ")
-                : b.caption,
+                : b.type === "table"
+                  ? b.rows.flat().join(" ")
+                  : b.caption,
           ].some((t) => t.toLowerCase().includes(q)),
         );
 }
@@ -128,6 +131,8 @@ function font(v: unknown, fallback: string) {
   return typeof v === "string" && /^\d{1,2}px$/.test(v) ? v : fallback;
 }
 export function newBlock(type: BlockKind): Block {
+  if (type === "table")
+    return { id: id("blk"), type, rows: blankTable(), header: true };
   if (type === "text")
     return {
       id: id("blk"),
@@ -169,6 +174,13 @@ export function normalizeBlock(value: unknown, fresh = false): Block {
     unknown
   >;
   const bid = fresh ? id("blk") : str(b.id, id("blk"));
+  if (b.type === "table")
+    return {
+      id: bid,
+      type: "table",
+      rows: normalizeTableRows(b.rows),
+      header: b.header !== false,
+    };
   if (b.type === "code")
     return {
       id: bid,
