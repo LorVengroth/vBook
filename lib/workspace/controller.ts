@@ -796,7 +796,9 @@ export class WorkspaceController {
               ? "block-editor-" + b.id
               : kind === "code"
                 ? "code-textarea-" + b.id
-                : "",
+                : kind === "command"
+                  ? "command-editor-" + b.id
+                  : "",
           )
           ?.focus(),
       30,
@@ -818,7 +820,9 @@ export class WorkspaceController {
       block.type === "image"
         ? "image"
         : block.type === "code"
-          ? "code block"
+          ? block.language === "command"
+            ? "command block"
+            : "code block"
           : "text note";
     this.confirmation(
       "Delete " + name + "?",
