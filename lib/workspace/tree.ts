@@ -136,6 +136,14 @@ export function newBlock(type: BlockKind): Block {
       fontSize: "16px",
       color: "#e2e8f0",
     };
+  if (type === "command")
+    return {
+      id: id("blk"),
+      type: "code",
+      filename: "Command",
+      language: "command",
+      code: "",
+    };
   if (type === "code")
     return {
       id: id("blk"),
