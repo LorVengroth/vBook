@@ -6,8 +6,18 @@ import type {
   StoredBlock,
   StoredPage,
 } from "@/types/workspace";
-import { FORMAT, KEY_RE, SHA_RE, normalizeBlock, validateIndex } from "./tree";
+import {
+  FORMAT,
+  KEY_RE,
+  SHA_RE,
+  key,
+  normalizeBlock,
+  validateIndex,
+} from "./tree";
+import type { LocalRecoveryEntry, RecoveryBackup } from "./recovery";
 import { blobDataURL, dataURLBlob, embedImage, gitSHA } from "./images";
+const RECOVERY_CATALOG = "local-recovery-catalog-v1";
+const RECOVERY_PREFIX = "local-recovery-v1:";
 const DB_NAME = "vbook-workspace-v3"; // Compatible with the previous ZIP's IndexedDB schema.
 const req = <T>(r: IDBRequest<T>): Promise<T> =>
   new Promise((ok, no) => {
@@ -164,6 +174,7 @@ export class WorkspaceStorage {
     batch: Map<string, PageSnapshot>,
     live: Set<string>,
     invalidate = new Set<string>(),
+    backup?: RecoveryBackup,
   ) {
     const tx = this.database.transaction(
         ["meta", "pages", "images"],
@@ -180,6 +191,20 @@ export class WorkspaceStorage {
           "vBook changed in another tab. Export notes before reloading.",
         );
       if (!prior && !meta) throw Error("Workspace index missing.");
+      // Keep the recovery copy and replace the live workspace in ONE transaction.
+      // If quota, another tab or any write fails, both changes are rolled back.
+      if (backup) {
+        const catalog = (await req(ms.get(RECOVERY_CATALOG))) as
+          LocalRecoveryEntry[] | undefined;
+        const entry: LocalRecoveryEntry = {
+          id: key(),
+          exportedAt: backup.exportedAt,
+          notespaceCount: backup.notespaces.length,
+          unavailableCount: backup.unavailable.length,
+        };
+        ms.add(backup, RECOVERY_PREFIX + entry.id);
+        ms.put([entry, ...(catalog || [])], RECOVERY_CATALOG);
+      }
       // Only structural metadata changes require scanning deleted page keys.
       if (meta)
         for (const k of await req(ps.getAllKeys())) {
@@ -248,20 +273,24 @@ export class WorkspaceStorage {
     live: Set<string>,
     invalidate: Set<string>,
     discardLocal = false,
+    backup?: RecoveryBackup,
   ) {
     await this.flush();
+    if (discardLocal && !backup)
+      throw Error("An automatic local recovery backup is required.");
     if (this.drafts.size && !discardLocal)
       throw Error("Local page edits exist; pull cancelled.");
     const next = this.chain.then(async () => {
       this.notify("Saving…");
       try {
-        // Manual replacement follows a confirmed backup. Invalidate ALL cached
+        // Manual replacement saves the recovery backup atomically. Invalidate ALL cached
         // pages, including dirty pages whose previously published SHA is unchanged.
         await this.write(
           meta,
           new Map(),
           live,
           discardLocal ? new Set(live) : invalidate,
+          backup,
         );
         this.liveKeys = new Set(live);
         if (discardLocal) this.drafts.clear();
@@ -274,6 +303,47 @@ export class WorkspaceStorage {
     this.chain = next;
     return next;
   }
+  async listLocalRecoveryBackups(): Promise<LocalRecoveryEntry[]> {
+    return (
+      (await this.get<LocalRecoveryEntry[]>("meta", RECOVERY_CATALOG)) || []
+    );
+  }
+
+  async readLocalRecoveryBackup(
+    id: string,
+  ): Promise<RecoveryBackup | undefined> {
+    if (!KEY_RE.test(id)) throw Error("Invalid recovery backup ID.");
+    return this.get<RecoveryBackup>("meta", RECOVERY_PREFIX + id);
+  }
+
+  async deleteLocalRecoveryBackup(id: string) {
+    if (!KEY_RE.test(id)) throw Error("Invalid recovery backup ID.");
+    await this.flush();
+    const next = this.chain.then(async () => {
+      const tx = this.database.transaction("meta", "readwrite");
+      const completion = done(tx);
+      const store = tx.objectStore("meta");
+      try {
+        const catalog = (await req(store.get(RECOVERY_CATALOG))) as
+          LocalRecoveryEntry[] | undefined;
+        store.delete(RECOVERY_PREFIX + id);
+        store.put(
+          (catalog || []).filter((entry) => entry.id !== id),
+          RECOVERY_CATALOG,
+        );
+        await completion;
+      } catch (e) {
+        try {
+          tx.abort();
+        } catch {}
+        await completion.catch(() => {});
+        throw e;
+      }
+    });
+    this.chain = next;
+    return next;
+  }
+
   private async decode(
     record: StoredPage,
     images?: Map<string, Blob>,
