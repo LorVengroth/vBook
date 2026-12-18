@@ -44,6 +44,7 @@ import {
   readRecoveryBackup,
   type PullRecovery,
   type RecoveryBackup,
+  type LocalRecoveryEntry,
 } from "./recovery";
 import { safeRichHTML, rangeInEditor, type ListStyle } from "./rich-text";
 import {
@@ -120,6 +121,7 @@ export class WorkspaceController {
   pullRecovery: PullRecovery | null = null;
   private recoveryAbort?: AbortController;
   pullRecoveryError = "";
+  localRecoveryBackups: LocalRecoveryEntry[] = [];
   readonly storage = new WorkspaceStorage((status, error) => {
     this.storageStatus = status;
     if (error) this.showToast(error, "error");
@@ -280,6 +282,7 @@ export class WorkspaceController {
       this.loading = false;
       this.emit();
       await this.loadActivePage();
+      void this.refreshLocalRecoveryBackups();
       void this.pullLatest();
     } catch (e) {
       this.ready = false;
@@ -443,6 +446,7 @@ export class WorkspaceController {
     this.syncError = "";
     this.emit();
     if (this.view === "workspace") void this.loadActivePage();
+    else void this.refreshLocalRecoveryBackups();
   }
   closeSync() {
     if (this.view === "github-sync") this.toggleSync();
@@ -1230,6 +1234,7 @@ export class WorkspaceController {
       !this.started ||
       !this.canEdit ||
       this.checkingRemote ||
+      this.view !== "workspace" ||
       this.blockDragging ||
       this.treeDragging ||
       this.editingTitleId ||
@@ -1244,6 +1249,7 @@ export class WorkspaceController {
         !remote ||
         !this.started ||
         !this.canEdit ||
+        this.view !== "workspace" ||
         this.blockDragging ||
         this.treeDragging ||
         this.editingTitleId ||
@@ -1279,7 +1285,7 @@ export class WorkspaceController {
       ) {
         this.reportPullConflict(
           remote.revision,
-          "New index detected, but the local revision cannot be verified. Export local notes before resolving the conflict.",
+          "New index detected. Open GitHub Sync and tap Pull Latest to update safely.",
         );
         return false;
       }
@@ -1295,7 +1301,7 @@ export class WorkspaceController {
       ) {
         this.reportPullConflict(
           remote.revision,
-          "GitHub has newer notes. Local changes are protected; export a backup before reconciling.",
+          "GitHub has newer notes. Tap Pull Latest in GitHub Sync; local changes will be backed up automatically.",
         );
         return false;
       }
@@ -1321,7 +1327,7 @@ export class WorkspaceController {
         this.showToast("Pull failed: " + errorMessage(e), "error");
       return false;
     } finally {
-      this.pulling = false;
+      if (!this.pullRecovery) this.pulling = false;
       this.checkingRemote = false;
       this.emit();
     }
@@ -1330,9 +1336,6 @@ export class WorkspaceController {
   private clearPullRecovery() {
     this.recoveryAbort?.abort();
     this.recoveryAbort = undefined;
-    const recovery = this.pullRecovery;
-    if (recovery && recovery.phase !== "preparing")
-      URL.revokeObjectURL(recovery.url);
     this.pullRecovery = null;
     this.pulling = false;
   }
@@ -1357,7 +1360,7 @@ export class WorkspaceController {
     }
   }
 
-  /** Lock editing while making the backup and until the user confirms or cancels. */
+  /** One tap: protect unverified/unsynced local data automatically, then pull. */
   async prepareManualPull() {
     if (
       !this.started ||
@@ -1369,99 +1372,84 @@ export class WorkspaceController {
       this.imageOperations
     )
       return;
-    if (this.checkingRemote) {
-      this.showToast("Checking GitHub. Please try again in a moment.");
-      return;
-    }
     this.pulling = true;
     this.pullRecoveryError = "";
-    const preparing: PullRecovery = { phase: "preparing" };
-    this.pullRecovery = preparing;
+    this.pullRecovery = { phase: "checking" };
     const controller = new AbortController();
     this.recoveryAbort = controller;
+    const active = () =>
+      this.started &&
+      this.recoveryAbort === controller &&
+      !controller.signal.aborted;
     this.loadRequest?.abort();
-    this.emit();
-    try {
-      await this.storage.flush();
-      if (this.captureFailure || this.storageStatus === "Save failed")
-        throw Error("Local saving failed. Export your notes before retrying.");
-      const remote = await this.recoveryIndex(controller.signal);
-      if (!this.started || this.pullRecovery !== preparing) return;
-      const backup = await buildRecoveryBackup(
-        this.storage,
-        this.notespaces,
-        this.baseRevision,
-        controller.signal,
-      );
-      if (!this.started || this.pullRecovery !== preparing) return;
-      const url = URL.createObjectURL(
-        new Blob([JSON.stringify(backup)], { type: "application/json" }),
-      );
-      this.pullRecovery = {
-        phase: "ready",
-        url,
-        filename: "vbook-recovery-" + now().replace(/[:.]/g, "-") + ".json",
-        unavailable: backup.unavailable,
-        notespaceCount: backup.notespaces.length,
-        pageCount: allPages(this.notespaces).length,
-        targetRevision: remote.revision,
-        targetGeneration: remote.generation ?? 0,
-        downloaded: false,
-      };
-      this.emit();
-    } catch (e) {
-      if (!this.started || this.pullRecovery !== preparing) return;
-      this.pullRecoveryError =
-        "Pull cancelled; local data is unchanged. " + errorMessage(e);
-      this.clearPullRecovery();
-      this.emit();
-    }
-  }
-
-  markRecoveryDownload() {
-    const recovery = this.pullRecovery;
-    if (recovery?.phase !== "ready") return;
-    this.pullRecovery = { ...recovery, downloaded: true };
-    this.emit();
-  }
-
-  cancelManualPull() {
-    if (!this.pullRecovery || this.pullRecovery.phase === "replacing") return;
-    this.clearPullRecovery();
-    this.emit();
-  }
-
-  async confirmManualPull(confirmed: boolean) {
-    const ready = this.pullRecovery;
-    if (
-      !confirmed ||
-      !this.started ||
-      ready?.phase !== "ready" ||
-      !ready.downloaded
-    )
-      return;
-    const replacing: PullRecovery = { ...ready, phase: "replacing" };
-    this.pullRecovery = replacing;
     this.emit();
     let committed = false;
     try {
-      // Check the deployed index again; never apply a different target than reviewed.
-      const remote = await this.recoveryIndex();
+      // If an automatic check is already in flight, let it exit before replacing.
+      const deadline = Date.now() + 25000;
+      while (this.checkingRemote && active()) {
+        if (Date.now() >= deadline)
+          throw Error("GitHub check timed out. Please retry.");
+        await new Promise<void>((resolve) => setTimeout(resolve, 50));
+      }
+      if (!active()) return;
+      await this.storage.flush();
+      if (!active()) return;
+      if (this.captureFailure || this.storageStatus === "Save failed")
+        throw Error("Local saving failed. Your notes were not replaced.");
+      const remote = await this.recoveryIndex(controller.signal);
+      if (!active()) return;
+      const localHash = await fingerprint(this.notespaces);
+      const remoteHash = await fingerprint(remote.notespaces);
+      if (!active()) return;
+      // Clean, verified local metadata needs no duplicate backup. Unknown
+      // revisions, pending page edits, and metadata edits MUST be protected.
+      const clean =
+        this.storage.drafts.size === 0 &&
+        (localHash === remoteHash ||
+          (this.baseRevision !== null &&
+            this.baseGeneration !== null &&
+            this.baseFingerprint !== null &&
+            localHash === this.baseFingerprint));
+      let backup: RecoveryBackup | undefined;
+      if (!clean) {
+        this.pullRecovery = { phase: "preparing" };
+        this.emit();
+        backup = await buildRecoveryBackup(
+          this.storage,
+          this.notespaces,
+          this.baseRevision,
+          controller.signal,
+        );
+        if (!active()) return;
+      }
+      // Re-check after a potentially lengthy backup. Don't install a stale target.
+      const latest = await this.recoveryIndex(controller.signal);
+      if (!active()) return;
       if (
-        remote.revision !== ready.targetRevision ||
-        (remote.generation ?? 0) !== ready.targetGeneration
+        latest.revision !== remote.revision ||
+        (latest.generation ?? 0) !== (remote.generation ?? 0)
       )
         throw Error(
-          "GitHub data changed during backup. Prepare a new backup and try again.",
+          "GitHub data changed during pull. Please tap Pull Latest again.",
         );
-      if (!this.started || this.pullRecovery !== replacing) return;
-      const { meta, live, invalidate } = await preparePull(
-        remote,
+      const { meta, live } = await preparePull(
+        latest,
         this.notespaces,
         this.activeNotespaceId,
       );
-      if (!this.started || this.pullRecovery !== replacing) return;
-      await this.storage.adoptRemote(meta, live, invalidate, true);
+      if (!active()) return;
+      this.pullRecovery = { phase: "replacing" };
+      this.emit();
+      // The backup and replacement commit together, or neither commits.
+      // Invalidate every page so a manual pull reads the freshly deployed version.
+      await this.storage.adoptRemote(
+        meta,
+        live,
+        new Set(live),
+        !!backup,
+        backup,
+      );
       committed = true;
       if (!this.started) return;
       this.restore(meta);
@@ -1472,19 +1460,93 @@ export class WorkspaceController {
       this.syncError = "";
       this.view = "workspace";
       this.mobileOpen = false;
-      this.showToast("Pulled GitHub data. Keep your recovery backup.");
+      if (backup) {
+        void this.refreshLocalRecoveryBackups();
+        this.showToast(
+          "Updated from GitHub. Previous notes saved in local recovery backup.",
+        );
+      } else this.showToast("Updated from GitHub");
     } catch (e) {
-      if (this.started)
+      if (active())
         this.pullRecoveryError =
           (committed
             ? "Replacement saved. Reload the page. "
             : "Pull cancelled; local data is unchanged. ") + errorMessage(e);
     } finally {
-      if (this.pullRecovery === replacing) {
+      if (this.recoveryAbort === controller) {
         this.clearPullRecovery();
         this.emit();
         if (committed && this.started) void this.loadActivePage();
       }
+    }
+  }
+
+  cancelManualPull() {
+    if (!this.pullRecovery || this.pullRecovery.phase === "replacing") return;
+    this.clearPullRecovery();
+    this.emit();
+  }
+
+  async refreshLocalRecoveryBackups() {
+    if (!this.started) return;
+    try {
+      const entries = await this.storage.listLocalRecoveryBackups();
+      if (!this.started) return;
+      this.localRecoveryBackups = entries;
+      this.emit();
+    } catch {
+      // A backup list failure must not modify notes or block normal startup.
+    }
+  }
+
+  async restoreLocalRecovery(id: string) {
+    if (!this.canEdit) return;
+    try {
+      const saved = readRecoveryBackup(
+        await this.storage.readLocalRecoveryBackup(id),
+      );
+      if (!this.canEdit) return;
+      if (!saved) throw Error("Recovery backup not found.");
+      this.confirmation(
+        "Restore local recovery backup?",
+        "Create " +
+          saved.notespaces.length +
+          " new recovered Notespaces. Current notes remain unchanged." +
+          (saved.unavailable.length
+            ? " Previously unavailable published files are marked in the recovered notes."
+            : ""),
+        () => this.importRecovery(saved),
+      );
+    } catch (e) {
+      this.showToast(errorMessage(e), "error");
+    }
+  }
+
+  requestDeleteLocalRecovery(id: string) {
+    if (!this.canEdit) return;
+    this.confirmation(
+      "Delete local recovery backup?",
+      "Permanently remove this recovery copy from this browser? Current notes and GitHub data are unchanged.",
+      () => void this.deleteLocalRecovery(id),
+    );
+  }
+
+  private async deleteLocalRecovery(id: string) {
+    if (!this.canEdit) return;
+    this.pulling = true;
+    this.emit();
+    try {
+      await this.storage.deleteLocalRecoveryBackup(id);
+      await this.refreshLocalRecoveryBackups();
+      this.showToast("Local recovery backup deleted");
+    } catch (e) {
+      this.showToast(
+        "Could not delete recovery backup: " + errorMessage(e),
+        "error",
+      );
+    } finally {
+      this.pulling = false;
+      this.emit();
     }
   }
 
