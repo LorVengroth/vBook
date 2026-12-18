@@ -117,7 +117,7 @@ export function matches(n: WorkspaceNode, query: string): boolean {
               : b.type === "code"
                 ? [b.code, b.filename, b.note || ""].join(" ")
                 : b.type === "table"
-                  ? b.rows.flat().join(" ")
+                  ? [b.title || "", ...b.rows.flat()].join(" ")
                   : b.caption,
           ].some((t) => t.toLowerCase().includes(q)),
         );
@@ -132,7 +132,7 @@ function font(v: unknown, fallback: string) {
 }
 export function newBlock(type: BlockKind): Block {
   if (type === "table")
-    return { id: id("blk"), type, rows: blankTable(), header: true };
+    return { id: id("blk"), type, title: "", rows: blankTable(), header: true };
   if (type === "text")
     return {
       id: id("blk"),
@@ -178,6 +178,7 @@ export function normalizeBlock(value: unknown, fresh = false): Block {
     return {
       id: bid,
       type: "table",
+      ...(typeof b.title === "string" ? { title: b.title } : {}),
       rows: normalizeTableRows(b.rows),
       header: b.header !== false,
     };
