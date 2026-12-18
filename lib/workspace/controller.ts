@@ -38,6 +38,13 @@ import { DEFAULT_SEED_DATA } from "./seed";
 import { initialSteps, publishWorkspace } from "./sync";
 import { compressImage } from "./images";
 import { fingerprint, preparePull } from "./pull";
+import {
+  assertNotOlder,
+  buildRecoveryBackup,
+  readRecoveryBackup,
+  type PullRecovery,
+  type RecoveryBackup,
+} from "./recovery";
 import { safeRichHTML, rangeInEditor, type ListStyle } from "./rich-text";
 import {
   applyNestedListStyle,
@@ -110,6 +117,9 @@ export class WorkspaceController {
   private pulling = false;
   private lastConflictRevision: string | null = null;
   pullNotice = "";
+  pullRecovery: PullRecovery | null = null;
+  private recoveryAbort?: AbortController;
+  pullRecoveryError = "";
   readonly storage = new WorkspaceStorage((status, error) => {
     this.storageStatus = status;
     if (error) this.showToast(error, "error");
@@ -281,6 +291,7 @@ export class WorkspaceController {
   }
   async dispose() {
     this.started = false;
+    this.clearPullRecovery();
     this.richSelection = null;
     this.blockDragging = false;
     this.treeDragging = false;
@@ -557,6 +568,21 @@ export class WorkspaceController {
     if (!this.canEdit) return;
     try {
       const parsed = JSON.parse(await file.text());
+      if (!this.canEdit) return;
+      const recovery = readRecoveryBackup(parsed);
+      if (recovery) {
+        this.confirmation(
+          "Import recovery backup?",
+          "Create " +
+            recovery.notespaces.length +
+            " new recovered Notespaces without replacing existing notes." +
+            (recovery.unavailable.length
+              ? " Previously unavailable published files are marked in the backup."
+              : ""),
+          () => this.importRecovery(recovery),
+        );
+        return;
+      }
       const imported = Array.isArray(parsed) ? parsed : parsed.data;
       if (!Array.isArray(imported)) throw Error("Invalid JSON structure");
       const name =
@@ -568,6 +594,38 @@ export class WorkspaceController {
       this.emit();
     } catch (e) {
       this.showToast("Invalid JSON backup: " + errorMessage(e), "error");
+    }
+  }
+  private importRecovery(backup: RecoveryBackup) {
+    if (!this.canEdit) return;
+    try {
+      const used = new Set(this.notespaces.map((ns) => nameKey(ns.name)));
+      const imported = backup.notespaces.map((saved) => {
+        const base = (saved.name.trim() || "Notespace") + " (Recovered)";
+        let name = base,
+          suffix = 2;
+        while (used.has(nameKey(name))) name = base + " " + suffix++;
+        used.add(nameKey(name));
+        const treeData = normalizeTree(saved.data, true);
+        uniqueImportNames(treeData);
+        return {
+          id: id("ns"),
+          name,
+          isDefault: false,
+          treeData,
+          activeNodeId: firstNode(treeData),
+          updatedAt: now(),
+        };
+      });
+      this.notespaces.push(...imported);
+      this.activeNotespaceId = imported[0].id;
+      this.activeBlockId = null;
+      this.view = "workspace";
+      this.saveMetadata();
+      void this.loadActivePage();
+      this.showToast("Imported " + imported.length + " recovered Notespaces");
+    } catch (e) {
+      this.showToast("Recovery import failed: " + errorMessage(e), "error");
     }
   }
   setDialogName(name: string) {
@@ -1266,6 +1324,167 @@ export class WorkspaceController {
       this.pulling = false;
       this.checkingRemote = false;
       this.emit();
+    }
+  }
+
+  private clearPullRecovery() {
+    this.recoveryAbort?.abort();
+    this.recoveryAbort = undefined;
+    const recovery = this.pullRecovery;
+    if (recovery && recovery.phase !== "preparing")
+      URL.revokeObjectURL(recovery.url);
+    this.pullRecovery = null;
+    this.pulling = false;
+  }
+
+  private async recoveryIndex(parent?: AbortSignal) {
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    if (parent?.aborted) abort();
+    else parent?.addEventListener("abort", abort, { once: true });
+    const timer = setTimeout(abort, 25000);
+    try {
+      const remote = await publishedIndex(controller.signal);
+      if (!remote)
+        throw Error(
+          "No published GitHub JSON found. Sync on your main device and wait for Vercel Ready.",
+        );
+      assertNotOlder(remote, this.baseGeneration);
+      return remote;
+    } finally {
+      clearTimeout(timer);
+      parent?.removeEventListener("abort", abort);
+    }
+  }
+
+  /** Lock editing while making the backup and until the user confirms or cancels. */
+  async prepareManualPull() {
+    if (
+      !this.started ||
+      !this.canEdit ||
+      this.dialog ||
+      this.blockDragging ||
+      this.treeDragging ||
+      this.editingTitleId ||
+      this.imageOperations
+    )
+      return;
+    if (this.checkingRemote) {
+      this.showToast("Checking GitHub. Please try again in a moment.");
+      return;
+    }
+    this.pulling = true;
+    this.pullRecoveryError = "";
+    const preparing: PullRecovery = { phase: "preparing" };
+    this.pullRecovery = preparing;
+    const controller = new AbortController();
+    this.recoveryAbort = controller;
+    this.loadRequest?.abort();
+    this.emit();
+    try {
+      await this.storage.flush();
+      if (this.captureFailure || this.storageStatus === "Save failed")
+        throw Error("Local saving failed. Export your notes before retrying.");
+      const remote = await this.recoveryIndex(controller.signal);
+      if (!this.started || this.pullRecovery !== preparing) return;
+      const backup = await buildRecoveryBackup(
+        this.storage,
+        this.notespaces,
+        this.baseRevision,
+        controller.signal,
+      );
+      if (!this.started || this.pullRecovery !== preparing) return;
+      const url = URL.createObjectURL(
+        new Blob([JSON.stringify(backup)], { type: "application/json" }),
+      );
+      this.pullRecovery = {
+        phase: "ready",
+        url,
+        filename: "vbook-recovery-" + now().replace(/[:.]/g, "-") + ".json",
+        unavailable: backup.unavailable,
+        notespaceCount: backup.notespaces.length,
+        pageCount: allPages(this.notespaces).length,
+        targetRevision: remote.revision,
+        targetGeneration: remote.generation ?? 0,
+        downloaded: false,
+      };
+      this.emit();
+    } catch (e) {
+      if (!this.started || this.pullRecovery !== preparing) return;
+      this.pullRecoveryError =
+        "Pull cancelled; local data is unchanged. " + errorMessage(e);
+      this.clearPullRecovery();
+      this.emit();
+    }
+  }
+
+  markRecoveryDownload() {
+    const recovery = this.pullRecovery;
+    if (recovery?.phase !== "ready") return;
+    this.pullRecovery = { ...recovery, downloaded: true };
+    this.emit();
+  }
+
+  cancelManualPull() {
+    if (!this.pullRecovery || this.pullRecovery.phase === "replacing") return;
+    this.clearPullRecovery();
+    this.emit();
+  }
+
+  async confirmManualPull(confirmed: boolean) {
+    const ready = this.pullRecovery;
+    if (
+      !confirmed ||
+      !this.started ||
+      ready?.phase !== "ready" ||
+      !ready.downloaded
+    )
+      return;
+    const replacing: PullRecovery = { ...ready, phase: "replacing" };
+    this.pullRecovery = replacing;
+    this.emit();
+    let committed = false;
+    try {
+      // Check the deployed index again; never apply a different target than reviewed.
+      const remote = await this.recoveryIndex();
+      if (
+        remote.revision !== ready.targetRevision ||
+        (remote.generation ?? 0) !== ready.targetGeneration
+      )
+        throw Error(
+          "GitHub data changed during backup. Prepare a new backup and try again.",
+        );
+      if (!this.started || this.pullRecovery !== replacing) return;
+      const { meta, live, invalidate } = await preparePull(
+        remote,
+        this.notespaces,
+        this.activeNotespaceId,
+      );
+      if (!this.started || this.pullRecovery !== replacing) return;
+      await this.storage.adoptRemote(meta, live, invalidate, true);
+      committed = true;
+      if (!this.started) return;
+      this.restore(meta);
+      this.activeBlockId = null;
+      this.search = "";
+      this.pullNotice = "";
+      this.lastConflictRevision = null;
+      this.syncError = "";
+      this.view = "workspace";
+      this.mobileOpen = false;
+      this.showToast("Pulled GitHub data. Keep your recovery backup.");
+    } catch (e) {
+      if (this.started)
+        this.pullRecoveryError =
+          (committed
+            ? "Replacement saved. Reload the page. "
+            : "Pull cancelled; local data is unchanged. ") + errorMessage(e);
+    } finally {
+      if (this.pullRecovery === replacing) {
+        this.clearPullRecovery();
+        this.emit();
+        if (committed && this.started) void this.loadActivePage();
+      }
     }
   }
 
