@@ -31,6 +31,8 @@ export interface ImageBlock {
 export interface TableBlock {
   id: string;
   type: "table";
+  /** Optional plain-text question or title in the table top bar. */
+  title?: string;
   /** Rectangular matrix of plain-text cells, including the optional header row. */
   rows: string[][];
   header: boolean;
