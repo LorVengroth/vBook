@@ -39,6 +39,12 @@ import { initialSteps, publishWorkspace } from "./sync";
 import { compressImage } from "./images";
 import { fingerprint, preparePull } from "./pull";
 import {
+  appendTableAxis,
+  overlayTableCells,
+  removeTableAxis as removeAxis,
+  type TableAxis,
+} from "./table";
+import {
   assertNotOlder,
   buildRecoveryBackup,
   readRecoveryBackup,
@@ -675,7 +681,7 @@ export class WorkspaceController {
         parent.children.push(node);
         parent.expanded = true;
       } else this.tree.push(node);
-      // Stay in the parent after creating a folder; open new pages as before.
+      // Stay in the parent after creating either a folder or a page.
       this.currentNs.activeNodeId = d.parentId;
       this.view = "workspace";
       this.activeBlockId = null;
@@ -861,7 +867,9 @@ export class WorkspaceController {
                 ? "code-textarea-" + b.id
                 : kind === "command"
                   ? "command-editor-" + b.id
-                  : "",
+                  : kind === "table"
+                    ? "table-cell-" + b.id + "-0-0"
+                    : "",
           )
           ?.focus(),
       30,
@@ -875,6 +883,110 @@ export class WorkspaceController {
       this.savePage(p);
     }
   }
+  private editableTable(id: string) {
+    const page = this.activePage;
+    const block = page?.blocks?.find((b) => b.id === id);
+    return this.canEdit &&
+      this.mode === "edit" &&
+      this.view === "workspace" &&
+      !this.dialog &&
+      page &&
+      block?.type === "table"
+      ? { page, block }
+      : null;
+  }
+
+  setTableCell(id: string, row: number, column: number, value: string) {
+    const target = this.editableTable(id);
+    if (
+      !target ||
+      !Number.isInteger(row) ||
+      !Number.isInteger(column) ||
+      typeof target.block.rows[row]?.[column] !== "string" ||
+      target.block.rows[row][column] === value
+    )
+      return;
+    const rows = target.block.rows.map((cells, r) =>
+      r === row ? cells.map((cell, c) => (c === column ? value : cell)) : cells,
+    );
+    target.block.rows = rows;
+    this.savePage(target.page);
+  }
+
+  addTableAxis(id: string, axis: TableAxis) {
+    const target = this.editableTable(id);
+    if (!target) return;
+    try {
+      target.block.rows = appendTableAxis(target.block.rows, axis);
+      this.savePage(target.page);
+    } catch (e) {
+      this.showToast(errorMessage(e), "error");
+    }
+  }
+
+  toggleTableHeader(id: string) {
+    const target = this.editableTable(id);
+    if (!target) return;
+    target.block.header = !target.block.header;
+    this.savePage(target.page);
+  }
+
+  requestRemoveTableAxis(id: string, axis: TableAxis, index: number) {
+    const target = this.editableTable(id);
+    if (!target) return;
+    const original = target.block.rows;
+    const rows = removeAxis(original, axis, index);
+    if (rows === original) return;
+    this.confirmation(
+      "Delete " + axis + " " + (index + 1) + "?",
+      "Remove this " + axis + " and all its cells from the table?",
+      () => {
+        const current = this.editableTable(id);
+        if (
+          !current ||
+          current.page !== target.page ||
+          current.block !== target.block ||
+          current.block.rows !== original
+        )
+          return;
+        current.block.rows = rows;
+        this.savePage(current.page);
+        this.showToast("Table " + axis + " removed");
+      },
+    );
+  }
+
+  pasteTableCells(id: string, row: number, column: number, matrix: string[][]) {
+    const target = this.editableTable(id);
+    if (!target) return;
+    try {
+      const original = target.block.rows;
+      const next = overlayTableCells(original, matrix, row, column);
+      const apply = () => {
+        const current = this.editableTable(id);
+        if (
+          !current ||
+          current.page !== target.page ||
+          current.block !== target.block ||
+          current.block.rows !== original
+        )
+          return;
+        current.block.rows = next.rows;
+        this.savePage(current.page);
+        this.showToast("Table cells pasted");
+      };
+      if (next.overwritten)
+        this.confirmation(
+          "Replace " + next.overwritten + " filled cells?",
+          "Pasting this table will replace the existing cells in the selected area.",
+          apply,
+        );
+      else apply();
+    } catch (e) {
+      this.showToast(errorMessage(e), "error");
+    }
+  }
+
   removeBlock(id: string) {
     const p = this.activePage,
       block = p?.blocks?.find((b) => b.id === id);
@@ -886,7 +998,9 @@ export class WorkspaceController {
           ? block.language === "command"
             ? "command block"
             : "code block"
-          : "text note";
+          : block.type === "table"
+            ? "table"
+            : "text note";
     this.confirmation(
       "Delete " + name + "?",
       "Remove this " +
@@ -1013,6 +1127,15 @@ export class WorkspaceController {
   applyStyle(prop: "color" | "fontSize", value: string) {
     const p = this.activePage;
     if (!p?.blocks || !this.canEdit) return;
+    // A table contains plain-text cells; formatting it must not change another note.
+    if (
+      p.blocks.some(
+        (block) => block.id === this.activeBlockId && block.type === "table",
+      )
+    ) {
+      this.showToast("Table cells use plain text.", "error");
+      return;
+    }
     if (this.activeBlockId === "PAGE_TITLE" && prop === "color") {
       p.titleColor = value;
       this.saveMetadata();
