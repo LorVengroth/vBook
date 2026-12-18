@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useWorkspace } from "@/hooks/useWorkspace";
 import { countNodes, allPages } from "@/lib/workspace/tree";
 import { Icon } from "@/components/ui/Icon";
+import PullRecoveryCard from "./PullRecoveryCard";
 export default function GitHubSyncPage() {
   const s = useWorkspace(),
     [password, setPassword] = useState(""),
@@ -12,7 +13,7 @@ export default function GitHubSyncPage() {
     s.storage.drafts.has(p.key),
   ).length;
   const sync = async () => {
-    if (s.syncing) return;
+    if (!s.canEdit) return;
     await s.sync(password);
     setPassword("");
   };
@@ -46,7 +47,7 @@ export default function GitHubSyncPage() {
           <button
             type="button"
             className="gh-back-btn"
-            disabled={s.syncing}
+            disabled={!s.canEdit}
             onClick={() => s.closeSync()}
           >
             <Icon name="left" size={13} stroke={2.4} />
@@ -78,6 +79,7 @@ export default function GitHubSyncPage() {
           </span>
         </div>
       </div>
+      <PullRecoveryCard />
       <div className="gh-card" style={{ marginTop: 4 }}>
         <div className="gh-card-title">
           <Icon name="lock" size={16} color="#34d399" />
@@ -100,7 +102,7 @@ export default function GitHubSyncPage() {
                 if (e.key === "Enter") void sync();
               }}
               placeholder="Enter password..."
-              disabled={s.syncing}
+              disabled={!s.canEdit}
               autoComplete="current-password"
             />
             <button
@@ -127,7 +129,7 @@ export default function GitHubSyncPage() {
         <button
           type="button"
           className="gh-execute-btn"
-          disabled={s.syncing}
+          disabled={!s.canEdit}
           onClick={() => void sync()}
         >
           <Icon name="push" size={16} stroke={2.4} />
