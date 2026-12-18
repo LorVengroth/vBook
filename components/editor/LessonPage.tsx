@@ -8,6 +8,7 @@ import TextBlock from "./TextBlock";
 import CodeBlock from "./CodeBlock";
 import CommandBlock from "./CommandBlock";
 import ImageBlock from "./ImageBlock";
+import TableBlock from "./TableBlock";
 import InsertButtons from "./InsertButtons";
 export default function LessonPage({ page }: { page: PageNode }) {
   const s = useWorkspace(),
@@ -128,6 +129,8 @@ export default function LessonPage({ page }: { page: PageNode }) {
                   total={page.blocks!.length}
                 />
               )
+            ) : b.type === "table" ? (
+              <TableBlock block={b} index={index} total={page.blocks!.length} />
             ) : (
               <ImageBlock block={b} index={index} total={page.blocks!.length} />
             )}
