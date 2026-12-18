@@ -6,6 +6,7 @@ import { useWorkspace } from "@/hooks/useWorkspace";
 import BackButton from "@/components/workspace/BackButton";
 import TextBlock from "./TextBlock";
 import CodeBlock from "./CodeBlock";
+import CommandBlock from "./CommandBlock";
 import ImageBlock from "./ImageBlock";
 import InsertButtons from "./InsertButtons";
 export default function LessonPage({ page }: { page: PageNode }) {
@@ -114,7 +115,19 @@ export default function LessonPage({ page }: { page: PageNode }) {
             {b.type === "text" ? (
               <TextBlock block={b} index={index} total={page.blocks!.length} />
             ) : b.type === "code" ? (
-              <CodeBlock block={b} index={index} total={page.blocks!.length} />
+              b.language === "command" ? (
+                <CommandBlock
+                  block={b}
+                  index={index}
+                  total={page.blocks!.length}
+                />
+              ) : (
+                <CodeBlock
+                  block={b}
+                  index={index}
+                  total={page.blocks!.length}
+                />
+              )
             ) : (
               <ImageBlock block={b} index={index} total={page.blocks!.length} />
             )}
