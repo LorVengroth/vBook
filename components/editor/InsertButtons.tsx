@@ -21,6 +21,22 @@ export default function InsertButtons({
       </button>
       <button
         type="button"
+        className="ins-btn command"
+        title={
+          bottom ? "Add command at end" : "Add command after selected block"
+        }
+        disabled={!s.canEdit}
+        onClick={() => s.addBlock("command", !bottom)}
+      >
+        {!bottom && (
+          <span className="command-button-symbol" aria-hidden="true">
+            $
+          </span>
+        )}
+        <span>+ Command</span>
+      </button>
+      <button
+        type="button"
         className="ins-btn code"
         title={bottom ? "Add code at end" : "Add code after selected block"}
         disabled={!s.canEdit}
