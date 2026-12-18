@@ -1,5 +1,6 @@
 export type NodeKind = "folder" | "page";
-export type BlockKind = "text" | "code" | "image";
+// Insert kind. Commands use the existing code storage format for compatibility.
+export type BlockKind = "text" | "code" | "image" | "command";
 export type EditorMode = "edit" | "preview";
 export interface TextBlock {
   id: string;
