@@ -2402,17 +2402,17 @@
   background-image:
     radial-gradient(
       circle var(--vbook-purple-radius) at 88% 24%,
-      rgba(79, 70, 229, 0.58) 0 99%,
+      rgba(79, 70, 229, 0.25) 0 99%,
       transparent 100%
     ),
     radial-gradient(
       circle var(--vbook-teal-radius) at 12% 67%,
-      rgba(13, 148, 136, 0.46) 0 99%,
+      rgba(13, 148, 136, 0.20) 0 99%,
       transparent 100%
     ),
     radial-gradient(
       circle var(--vbook-blue-radius) at 83% 84%,
-      rgba(37, 99, 235, 0.4) 0 99%,
+      rgba(37, 99, 235, 0.25) 0 99%,
       transparent 100%
     );
   background-repeat: no-repeat;
