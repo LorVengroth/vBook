@@ -676,7 +676,7 @@ export class WorkspaceController {
         parent.expanded = true;
       } else this.tree.push(node);
       // Stay in the parent after creating a folder; open new pages as before.
-      this.currentNs.activeNodeId = node.type === "folder" ? d.parentId : node.id;
+      this.currentNs.activeNodeId = d.parentId;
       this.view = "workspace";
       this.activeBlockId = null;
       this.closeDialog();
