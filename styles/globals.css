@@ -2920,5 +2920,70 @@
   .vbook-table-top, .vbook-table-footer { padding-left: 8px; padding-right: 8px; }
   .vbook-table-value, .vbook-table-field > span, .vbook-table-field > textarea { padding: 8px 10px; }
 }
+/* vBook — Editable table question/title in the existing top bar. */
+.vbook-table-label {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 650;
+  color: #c7d2fe;
+}
+.vbook-table-label > .ico, .vbook-table-actions {
+  flex-shrink: 0;
+}
+.vbook-table-title-field {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.vbook-table-title-field > span,
+.vbook-table-title-field > textarea,
+.vbook-table-title-text {
+  font: inherit;
+  line-height: 1.65;
+  padding: 2px 4px;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.vbook-table-title-field > span,
+.vbook-table-title-field > textarea {
+  grid-area: 1 / 1;
+}
+.vbook-table-title-mirror {
+  visibility: hidden;
+  pointer-events: none;
+}
+.vbook-table-title-input {
+  width: 100%;
+  height: 100%;
+  resize: none;
+  overflow: hidden;
+  border: 0;
+  border-radius: 5px;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  caret-color: #c7d2fe;
+}
+.vbook-table-title-input::placeholder {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.vbook-table-title-input:hover:not(:read-only) {
+  background: rgba(148, 163, 184, 0.045);
+}
+.vbook-table-title-input:focus {
+  box-shadow: inset 0 0 0 1px rgba(129, 140, 248, 0.7);
+  background: rgba(129, 140, 248, 0.055);
+}
+.vbook-table-title-text {
+  flex: 1;
+}
+@media (max-width: 560px) {
+  .vbook-table-label { font-size: 14px; }
+}
 
 
