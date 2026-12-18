@@ -114,7 +114,7 @@ export function matches(n: WorkspaceNode, query: string): boolean {
             b.type === "text"
               ? b.content
               : b.type === "code"
-                ? b.code + b.filename
+                ? [b.code, b.filename, b.note || ""].join(" ")
                 : b.caption,
           ].some((t) => t.toLowerCase().includes(q)),
         );
@@ -176,6 +176,9 @@ export function normalizeBlock(value: unknown, fresh = false): Block {
       filename: str(b.filename, "Snippet.java"),
       language: str(b.language, "java"),
       code: str(b.code),
+      ...(b.language === "command" && typeof b.note === "string"
+        ? { note: b.note }
+        : {}),
     };
   if (b.type === "image") {
     const src = str(b.src);
