@@ -1,6 +1,6 @@
 export type NodeKind = "folder" | "page";
 // Insert kind. Commands use the existing code storage format for compatibility.
-export type BlockKind = "text" | "code" | "image" | "command";
+export type BlockKind = "text" | "code" | "image" | "command" | "table";
 export type EditorMode = "edit" | "preview";
 export interface TextBlock {
   id: string;
@@ -28,7 +28,14 @@ export interface ImageBlock {
   captionColor: string;
   captionSize: string;
 }
-export type Block = TextBlock | CodeBlock | ImageBlock;
+export interface TableBlock {
+  id: string;
+  type: "table";
+  /** Rectangular matrix of plain-text cells, including the optional header row. */
+  rows: string[][];
+  header: boolean;
+}
+export type Block = TextBlock | CodeBlock | ImageBlock | TableBlock;
 export interface FolderNode {
   id: string;
   type: "folder";
