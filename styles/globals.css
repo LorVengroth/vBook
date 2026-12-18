@@ -2659,4 +2659,69 @@
   .command-enhanced .command-highlight-editor { color: CanvasText; }
 }
 
+/* vBook V4 — Safe manual pull and recovery; existing dark UI unchanged. */
+.gh-recovery-copy {
+  color: #94a3b8;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.gh-recovery-button,
+.gh-recovery-confirm {
+  display: inline-flex;
+  width: 100%;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 12px;
+  border: 1px solid rgba(96, 165, 250, 0.36);
+  border-radius: 9px;
+  background: rgba(37, 99, 235, 0.12);
+  color: #bfdbfe;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  text-align: center;
+}
+.gh-recovery-confirm {
+  width: auto;
+  flex: 1;
+  background: rgba(225, 29, 72, 0.17);
+  border-color: rgba(244, 63, 94, 0.40);
+  color: #fecdd3;
+}
+.gh-recovery-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: #cbd5e1;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.gh-recovery-check input {
+  accent-color: #818cf8;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  flex: none;
+}
+.gh-recovery-actions {
+  display: flex;
+  gap: 8px;
+}
+.gh-recovery-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid rgba(251, 191, 36, 0.28);
+  border-radius: 9px;
+  background: rgba(245, 158, 11, 0.08);
+  color: #fde68a;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.gh-recovery-warning p { margin-top: 4px; }
+.gh-recovery-warning details { margin-top: 6px; }
+.gh-recovery-warning ul { padding-left: 16px; max-height: 180px; overflow: auto; }
+
 
