@@ -3137,5 +3137,50 @@
   .sm-history-reset {flex-basis:100%;}
   .sm-stat small {font-size:10px;}
 }
+/* vBook — Custom glass Month / Year menus. Editor dropdowns stay unchanged. */
+.sm-history-controls .sm-history-field {
+  display:grid; gap:5px; min-width:0;
+}
+.sm-history-label {
+  color:var(--text-secondary);font-size:12px;
+}
+.sm-history-dropdown.styled-dropdown-trigger {
+  min-height:36px; border:1px solid rgba(148,163,184,.28); border-radius:10px;
+  padding:8px 11px; font-family:inherit; font-size:13px;
+  font-weight:600; color:var(--text-primary); background:rgba(15,23,42,.68);
+}
+.sm-month-dropdown {min-width:152px;}
+.sm-year-dropdown {min-width:104px;}
+.sm-history-dropdown.styled-dropdown-trigger:hover,
+.sm-history-dropdown.styled-dropdown-trigger[aria-expanded="true"] {
+  border-color:rgba(165,180,252,.72); background:rgba(99,102,241,.15);
+}
+.sm-history-dropdown.styled-dropdown-trigger svg {color:#a5b4fc;}
+/* Portal is attached to body, so the history menu cannot be clipped by the cards. */
+.styled-dropdown-menu.sm-history-menu {
+  color:#e2e8f0; border:1px solid rgba(148,163,184,.35); border-radius:12px;
+  background:linear-gradient(145deg,rgba(35,42,69,.97),rgba(19,25,43,.97));
+  backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+  box-shadow:0 14px 34px rgba(0,0,0,.42);
+  padding:6px;scrollbar-color:#4f4b87 transparent;
+}
+.styled-dropdown-menu.sm-history-menu button {
+  min-height:34px; padding:8px 11px; border-radius:8px; font-size:13px;
+}
+.styled-dropdown-menu.sm-history-menu button:hover,
+.styled-dropdown-menu.sm-history-menu button:focus-visible {
+  background:rgba(148,163,184,.12); color:#f8fafc;
+}
+.styled-dropdown-menu.sm-history-menu button[aria-checked="true"] {
+  background:rgba(99,79,210,.45); color:#f5f3ff; font-weight:650;
+}
+.styled-dropdown-menu.sm-history-menu button[aria-checked="true"] svg {color:#d8d0ff;}
+.styled-dropdown-menu.sm-history-menu button:focus-visible {
+  outline:1px solid rgba(165,180,252,.75); outline-offset:-1px;
+}
+@media(max-width:767px) {
+  .sm-history-controls .sm-history-field {flex:1;}
+  .sm-history-dropdown.styled-dropdown-trigger {width:100%;min-width:0;}
+}
 
 
