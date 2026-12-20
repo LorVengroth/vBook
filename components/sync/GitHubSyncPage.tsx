@@ -67,13 +67,20 @@ export default function GitHubSyncPage() {
             Push JSON to GitHub
           </h1>
           <p style={{ fontSize: 13, color: "#94a3b8" }}>
-            Enter your password to push the Notespace JSON to the repository.
+            Enter your password to push all Notespaces and Self Manage JSON to
+            the repository.
           </p>
         </div>
         <div className="gh-stat-strip">
           <span className="gh-stat-chip">Scope: All Notespaces</span>
           <span className="gh-stat-chip">{stats.folders} Folders</span>
           <span className="gh-stat-chip">{stats.pages} Pages</span>
+          <span className="gh-stat-chip">
+            {s.selfManage.tasks.length} tasks
+          </span>
+          <span className="gh-stat-chip">
+            {Object.keys(s.selfManage.dailyMs).length} study days
+          </span>
           <span className="gh-stat-chip" style={{ color: "#6ee7b7" }}>
             {pending} pending pages
           </span>
