@@ -7,6 +7,14 @@ export default function Breadcrumbs() {
   const s = useWorkspace(),
     name = s.currentNs?.name || "Notespace",
     path = nodePath(s.tree, s.activeNodeId);
+  if (s.view === "self-manage")
+    return (
+      <nav id="breadcrumbs" className="breadcrumbs">
+        <span className="crumb-item current">
+          <Icon name="check" size={14} color="#818cf8" /> Self Manage
+        </span>
+      </nav>
+    );
   const sep = <Icon name="right" size={13} color="#475569" />;
   return (
     <nav id="breadcrumbs" className="breadcrumbs">
