@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { watchFocusDeadline } from "@/lib/workspace/self-manage";
 import { WorkspaceController } from "@/lib/workspace/controller";
 import { WorkspaceProvider, useWorkspace } from "@/hooks/useWorkspace";
 import Sidebar from "./sidebar/Sidebar";
@@ -43,13 +44,16 @@ export default function WorkspaceApp() {
     const hidden = () => {
       if (document.visibilityState === "hidden" && store.ready)
         void store.storage.flush().catch(() => {});
-      else if (document.visibilityState === "visible") void store.pullLatest();
+      else if (document.visibilityState === "visible") {
+        store.tickFocus();
+        void store.pullLatest();
+      }
     };
     const focus = () => {
       store.tickFocus();
       void store.pullLatest();
     };
-    const focusTick = setInterval(() => store.tickFocus(), 500);
+    const stopFocusDeadline = watchFocusDeadline(store);
     const poll = setInterval(() => {
       if (document.visibilityState === "visible") void store.pullLatest();
     }, 60000);
@@ -83,7 +87,7 @@ export default function WorkspaceApp() {
       window.removeEventListener("focus", focus);
       window.removeEventListener("online", focus);
       clearInterval(poll);
-      clearInterval(focusTick);
+      stopFocusDeadline();
       void store.dispose();
     };
   }, [store]);
