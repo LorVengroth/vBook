@@ -10,8 +10,16 @@ import {
   formatStudy,
   formatTimer,
   remainingMs,
-  studyStats,
+  calendarStudy,
+  studyYears,
 } from "@/lib/workspace/self-manage";
+import {
+  desktopAlertState,
+  enableDesktopAlerts,
+  disableDesktopAlerts,
+  testDesktopAlert,
+  type DesktopAlertState,
+} from "@/lib/workspace/focus-notifications";
 
 function useClock(active: boolean, delay = 500) {
   const [now, setNow] = useState(() => Date.now());
@@ -348,6 +356,105 @@ function Tasks() {
     </section>
   );
 }
+function DesktopAlerts() {
+  const [state, setState] = useState<DesktopAlertState | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    const refresh = () => setState(desktopAlertState());
+    refresh();
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
+  const toggle = async () => {
+    setMessage("");
+    if (state === "on") {
+      setState(disableDesktopAlerts());
+      return;
+    }
+    setBusy(true);
+    try {
+      const next = await enableDesktopAlerts();
+      setState(next);
+      if (next === "off")
+        setMessage(
+          "Notification permission is needed. Please allow it in your browser.",
+        );
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="sm-desktop-alerts">
+      <div className="sm-desktop-alert-row">
+        <div className="sm-desktop-alert-label">
+          <span className={"sm-alert-dot" + (state === "on" ? " on" : "")} />
+          <span>Silent desktop alerts</span>
+        </div>
+        <div className="sm-actions compact">
+          <button
+            type="button"
+            className={
+              "sm-btn sm-alert-toggle" + (state === "on" ? " enabled" : "")
+            }
+            aria-label={
+              state === "on"
+                ? "Disable silent desktop alerts"
+                : "Enable silent desktop alerts"
+            }
+            aria-pressed={state === "on"}
+            disabled={
+              busy ||
+              state === null ||
+              state === "unsupported" ||
+              state === "blocked"
+            }
+            onClick={() => void toggle()}
+          >
+            {busy
+              ? "Allow…"
+              : state === "on"
+                ? "On"
+                : state === "blocked"
+                  ? "Blocked"
+                  : state === "unsupported"
+                    ? "Unavailable"
+                    : state === null
+                      ? "Checking…"
+                      : "Enable"}
+          </button>
+          {state === "on" && (
+            <button
+              type="button"
+              className="sm-btn sm-alert-toggle"
+              onClick={() =>
+                setMessage(
+                  testDesktopAlert()
+                    ? "Test notification requested. Check your desktop."
+                    : "Desktop alerts could not be shown. Check browser and system settings.",
+                )
+              }
+            >
+              Test
+            </button>
+          )}
+        </div>
+      </div>
+      {(state === "blocked" || state === "unsupported" || message) && (
+        <p className="sm-muted sm-alert-message" role="status">
+          {message ||
+            (state === "blocked"
+              ? "Allow notifications in this site's browser settings."
+              : "Desktop notifications are unavailable here. In-app alerts still work.")}
+        </p>
+      )}
+    </div>
+  );
+}
 function FocusTimer() {
   const s = useWorkspace();
   const [minutes, setMinutes] = useState(30);
@@ -491,6 +598,7 @@ function FocusTimer() {
           </button>
         </div>
       )}
+      <DesktopAlerts />
     </section>
   );
 }
@@ -498,41 +606,51 @@ function Statistics() {
   const s = useWorkspace();
   const now = useClock(true, 30000);
   const today = dateKey(new Date(now));
-  const stats = studyStats(s.selfManage, today);
-  const [range, setRange] = useState<"week" | "month" | "year">("week");
-  const days = Array.from(
-    { length: range === "week" ? 7 : range === "month" ? 30 : 12 },
-    (_, i) => {
-      if (range === "year") {
-        const d = new Date(today + "T12:00:00");
-        d.setDate(1);
-        d.setMonth(d.getMonth() - (11 - i));
-        const month = dateKey(d).slice(0, 7);
-        return {
-          key: month,
-          label: d.toLocaleDateString(undefined, { month: "short" }),
-          total: Object.entries(s.selfManage.dailyMs)
-            .filter(([key]) => key.startsWith(month))
-            .reduce((sum, [, ms]) => sum + ms, 0),
-        };
-      }
-      const day = shiftDay(today, i - (range === "week" ? 6 : 29));
-      const d = new Date(day + "T12:00:00");
-      return {
-        key: day,
-        label:
-          range === "week"
-            ? d.toLocaleDateString(undefined, { weekday: "short" })
-            : String(d.getDate()),
-        total: s.selfManage.dailyMs[day] || 0,
-      };
-    },
-  );
+  const currentYear = Number(today.slice(0, 4));
+  const currentMonth = Number(today.slice(5, 7));
+  const [selection, setSelection] = useState<{
+    year: number;
+    month: number;
+  } | null>(null);
+  const [range, setRange] = useState<"week" | "month" | "year">("month");
+  const year = selection?.year ?? currentYear;
+  const month = selection?.month ?? currentMonth;
+  const years = [
+    ...new Set([...studyYears(s.selfManage, currentYear), year]),
+  ].sort((a, b) => b - a);
+  const monthName = (m: number) =>
+    new Date(2000, m - 1, 1).toLocaleDateString(undefined, { month: "long" });
+  const report = calendarStudy(s.selfManage, year, month);
+  const days =
+    range === "year"
+      ? report.months
+      : range === "month"
+        ? report.days
+        : Array.from({ length: 7 }, (_, i) => {
+            const day = shiftDay(today, i - 6);
+            return {
+              key: day,
+              label: new Date(day + "T12:00:00").toLocaleDateString(undefined, {
+                weekday: "short",
+              }),
+              total: s.selfManage.dailyMs[day] || 0,
+            };
+          });
   const step = Math.max(
     1,
     Math.ceil(Math.max(...days.map((d) => d.total)) / 3600000 / 4),
   );
   const max = step * 4 * 3600000;
+  const periodLabel =
+    range === "year"
+      ? year + " · Monthly focus"
+      : range === "month"
+        ? monthName(month) + " " + year + " · Daily focus"
+        : "Last 7 days";
+  const selectRange = (next: "week" | "month" | "year") => {
+    if (next === "week") setSelection(null);
+    setRange(next);
+  };
   return (
     <section className="sm-card sm-stats">
       <div className="sm-card-head">
@@ -540,73 +658,158 @@ function Statistics() {
           <span className="sm-heading-icon">▥</span> Learning Statistics
         </h2>
         <div className="sm-presets" aria-label="Chart range">
-          {(["week", "month", "year"] as const).map((r) => (
+          {(
+            [
+              ["week", "7 days"],
+              ["month", "Month"],
+              ["year", "Year"],
+            ] as const
+          ).map(([r, label]) => (
             <button
               type="button"
               key={r}
               className={"sm-btn" + (r === range ? " primary" : "")}
               aria-pressed={r === range}
-              onClick={() => setRange(r)}
+              onClick={() => selectRange(r)}
             >
-              {r === "week"
-                ? "7 days"
-                : r === "month"
-                  ? "30 days"
-                  : "12 months"}
+              {label}
             </button>
           ))}
         </div>
+      </div>
+      <div className="sm-history-controls">
+        <label>
+          Month
+          <select
+            aria-label="Statistics month"
+            value={month}
+            onChange={(e) => {
+              setSelection({ year, month: Number(e.target.value) });
+              setRange("month");
+            }}
+          >
+            {Array.from({ length: 12 }, (_, i) => (
+              <option key={i + 1} value={i + 1}>
+                {monthName(i + 1)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Year
+          <select
+            aria-label="Statistics year"
+            value={year}
+            onChange={(e) => {
+              setSelection({ year: Number(e.target.value), month });
+              if (range === "week") setRange("year");
+            }}
+          >
+            {years.map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          className="sm-btn sm-history-reset"
+          onClick={() => {
+            setSelection(null);
+            setRange("month");
+          }}
+        >
+          Current month
+        </button>
       </div>
       <div className="sm-stat-layout">
         <div className="sm-stat-cards">
           {(
             [
-              ["Today", stats.today, "today"],
-              ["This Month", stats.month, "month"],
-              ["This Year", stats.year, "year"],
+              [
+                "Today",
+                s.selfManage.dailyMs[today] || 0,
+                "today",
+                dateLabel(today),
+              ],
+              [
+                year === currentYear && month === currentMonth
+                  ? "This Month"
+                  : monthName(month),
+                report.monthTotal,
+                "month",
+                monthName(month) + " " + year,
+              ],
+              [
+                year === currentYear ? "This Year" : String(year),
+                report.yearTotal,
+                "year",
+                String(year),
+              ],
             ] as const
-          ).map(([label, ms, key]) => (
+          ).map(([label, ms, key, period]) => (
             <div key={key} className={"sm-stat " + key}>
               <span>{label}</span>
               <strong>{formatStudy(ms)}</strong>
+              <small>{period}</small>
             </div>
           ))}
         </div>
-        <div className="sm-chart">
-          <div className="sm-axis" aria-hidden="true">
-            {[4, 3, 2, 1, 0].map((v) => (
-              <span key={v}>{step * v}h</span>
-            ))}
-          </div>
-          <div className="sm-chart-plot" aria-label="Study time by date">
-            {days.map((d, i) => (
-              <div
-                key={d.key}
-                className="sm-bar-column"
-                title={d.key + " · " + formatStudy(d.total)}
-              >
-                <div className="sm-bar-track">
-                  <div
-                    className={
-                      "sm-bar" + (i === days.length - 1 ? " current" : "")
-                    }
-                    style={{ height: (d.total / max) * 100 + "%" }}
-                    aria-label={d.key + " " + formatStudy(d.total)}
-                  />
+        <div className="sm-report-chart">
+          <h3>{periodLabel}</h3>
+          <div className="sm-chart" role="group" aria-label={periodLabel}>
+            <div className="sm-axis" aria-hidden="true">
+              {[4, 3, 2, 1, 0].map((v) => (
+                <span key={v}>{step * v}h</span>
+              ))}
+            </div>
+            <div className="sm-chart-plot">
+              {days.map((d, i) => (
+                <div
+                  key={d.key}
+                  className="sm-bar-column"
+                  title={d.key + " · " + formatStudy(d.total)}
+                >
+                  <div className="sm-bar-track">
+                    <div
+                      className={
+                        "sm-bar" +
+                        ((
+                          range === "year"
+                            ? d.key === today.slice(0, 7)
+                            : d.key === today
+                        )
+                          ? " current"
+                          : "")
+                      }
+                      style={{ height: (d.total / max) * 100 + "%" }}
+                      role="img"
+                      aria-label={d.key + " " + formatStudy(d.total)}
+                    />
+                  </div>
+                  <span className="sm-bar-label">
+                    {range !== "month" ||
+                    i === 0 ||
+                    (i + 1) % 5 === 0 ||
+                    i === days.length - 1
+                      ? d.label
+                      : ""}
+                  </span>
                 </div>
-                <span className="sm-bar-label">
-                  {range !== "month" || i % 5 === 0 || i === days.length - 1
-                    ? d.label
-                    : ""}
-                </span>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
+          {days.every((d) => d.total === 0) && (
+            <p className="sm-muted sm-no-history">
+              No focus time recorded for this period.
+            </p>
+          )}
         </div>
       </div>
       <p className="sm-footnote">
-        Completed focus time, including saved partial sessions. Chart shows
-        rolling periods.
+        Today shows the current day. Month and year cards show the selected
+        calendar periods, including saved partial sessions.
       </p>
     </section>
   );
