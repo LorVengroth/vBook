@@ -1,3 +1,4 @@
+import { isSelfManage } from "./self-manage-schema.cjs";
 import type {
   Block,
   BlockKind,
@@ -335,6 +336,8 @@ export function validateIndex(
     throw Error(
       "Existing index is not a compatible vBook v3 index. Back it up before migrating.",
     );
+  if (idx.selfManage !== undefined && !isSelfManage(idx.selfManage))
+    throw Error("Invalid Self Manage JSON.");
   const keys = new Set<string>(),
     names = new Set<string>();
   for (const ns of idx.notespaces) {
