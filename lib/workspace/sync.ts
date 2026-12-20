@@ -1,5 +1,6 @@
 import type {
   Notespace,
+  SelfManageData,
   PageNode,
   SyncStep,
   WorkspaceIndex,
@@ -101,6 +102,7 @@ async function stage(
   if (data.sha !== sha) throw Error("GitHub returned an unexpected blob hash.");
 }
 export interface SyncInput {
+  selfManage: SelfManageData;
   notespaces: Notespace[];
   activeNotespaceId: string;
   baseRevision: string | null;
@@ -122,6 +124,7 @@ export async function publishWorkspace(input: SyncInput) {
   progress(1, "active", "Identifying changed pages…");
   const index: WorkspaceIndex = {
     format: FORMAT,
+    selfManage: input.selfManage,
     revision: key(),
     generation: (status.generation ?? 0) + 1,
     activeNotespaceId,
