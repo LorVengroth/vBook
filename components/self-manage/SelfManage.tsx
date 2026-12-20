@@ -4,7 +4,7 @@ import { useWorkspace } from "@/hooks/useWorkspace";
 import { Icon } from "@/components/ui/Icon";
 import StyledDropdown from "@/components/ui/StyledDropdown";
 import TaskDatePicker from "./TaskDatePicker";
-import { calendarDate } from "@/lib/workspace/task-calendar";
+import { calendarDate, deadlineCountdown } from "@/lib/workspace/task-calendar";
 import type { SelfTask, TaskGroup } from "@/types/workspace";
 import {
   dateKey,
@@ -72,9 +72,26 @@ type Editor = {
   deadline: string;
   groupId: string;
 };
+// One shared local date for all task and group badges. No per-task timers.
+function useLocalToday() {
+  const [today, setToday] = useState(() => dateKey());
+  useEffect(() => {
+    const refresh = () => setToday(dateKey());
+    refresh();
+    const tick = window.setInterval(refresh, 60000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(tick);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
+  return today;
+}
 function Tasks() {
   const s = useWorkspace();
-  const today = dateKey();
+  const today = useLocalToday();
   const [editor, setEditor] = useState<Editor | null>(null);
   const [closed, setClosed] = useState<string[]>([]);
   const { groups, tasks } = s.selfManage;
@@ -140,17 +157,23 @@ function Tasks() {
           );
     if (ok) setEditor(null);
   };
-  const deadline = (day: string) => (
-    <span
-      className={
-        "sm-deadline" +
-        (day < today ? " overdue" : day === today ? " today" : "")
-      }
-    >
-      {day < today ? "Overdue · " : day === today ? "Today · " : ""}
-      <time dateTime={day}>{dateLabel(day)}</time>
-    </span>
-  );
+  const deadline = (day: string) => {
+    const countdown = deadlineCountdown(day, today);
+    return (
+      <span
+        className={
+          "sm-deadline" + (countdown && countdown.days <= 0 ? " overdue" : "")
+        }
+      >
+        <time dateTime={day}>{dateLabel(day)}</time>
+        {countdown && (
+          <span className={"sm-deadline-badge " + countdown.tone}>
+            {countdown.label}
+          </span>
+        )}
+      </span>
+    );
+  };
   const taskRow = (task: SelfTask, individual = false) => (
     <div className="sm-task-row" key={task.id}>
       <input
