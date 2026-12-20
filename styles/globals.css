@@ -3095,5 +3095,47 @@
   .topbar:has(.sm-focus-chip) .topbar-right {gap:5px;}
   .topbar:has(.sm-focus-chip) .folder-hdr-actions button span {display:none;}
 }
+/* vBook — Self Manage history filters and silent desktop alerts. */
+.sm-desktop-alerts {
+  width:100%; border-top:1px solid rgba(148,163,184,.16); padding-top:12px;
+}
+.sm-desktop-alert-row {
+  display:flex; align-items:center; gap:8px; justify-content:space-between; flex-wrap:wrap;
+}
+.sm-desktop-alert-label {
+  display:flex; align-items:center; gap:8px; color:var(--text-secondary); font-size:12px;
+}
+.sm-alert-dot {
+  width:7px; height:7px; border-radius:50%; flex-shrink:0; background:#64748b;
+}
+.sm-alert-dot.on {background:#34d399;}
+.sm-alert-toggle {font-size:12px; padding:6px 10px;}
+.sm-alert-toggle.enabled {
+  color:#a7f3d0; border-color:rgba(52,211,153,.32); background:rgba(5,150,105,.12);
+}
+.sm-alert-message {margin-top:7px; text-align:left; line-height:1.5;}
+.sm-history-controls {
+  display:flex; align-items:flex-end; flex-wrap:wrap; gap:10px;
+  padding-bottom:15px; margin-bottom:15px; border-bottom:1px solid rgba(148,163,184,.16);
+}
+.sm-history-controls label {display:grid; gap:5px; font-size:12px; color:var(--text-secondary);}
+.sm-history-controls select {
+  color-scheme:dark; font-family:inherit; font-size:13px; font-weight:600;
+  color:var(--text-primary); background:rgba(15,23,42,.7); border:1px solid rgba(148,163,184,.27);
+  border-radius:8px; padding:8px 11px; min-height:35px;
+}
+.sm-history-controls select:focus-visible {outline:2px solid #a5b4fc;outline-offset:2px;}
+.sm-history-reset {min-height:35px;}
+.sm-stat small {font-size:11px; color:var(--text-secondary); line-height:1.3; overflow-wrap:anywhere;}
+.sm-report-chart {min-width:0; display:grid; gap:8px;}
+.sm-report-chart h3 {font-size:12px;color:var(--text-secondary);font-weight:600;}
+.sm-no-history {text-align:center; margin-top:2px;}
+@media(max-width:767px) {
+  .sm-history-controls {gap:8px;}
+  .sm-history-controls label {flex:1; min-width:0;}
+  .sm-history-controls select {width:100%;}
+  .sm-history-reset {flex-basis:100%;}
+  .sm-stat small {font-size:10px;}
+}
 
 
