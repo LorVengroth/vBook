@@ -105,3 +105,93 @@ export function studyStats(data: SelfManageData, today = dateKey()) {
   }
   return result;
 }
+
+// Historical reports use the SAME dailyMs JSON. No schema change or new records.
+const monthKey = (year: number, month: number) =>
+  String(year).padStart(4, "0") + "-" + String(month).padStart(2, "0");
+export function calendarStudy(
+  data: SelfManageData,
+  year: number,
+  month: number,
+) {
+  const prefix = monthKey(year, month);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const dayCount = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][
+    month - 1
+  ];
+  const days = Array.from({ length: dayCount }, (_, i) => {
+    const key = prefix + "-" + String(i + 1).padStart(2, "0");
+    return { key, label: String(i + 1), total: data.dailyMs[key] || 0 };
+  });
+  const months = Array.from({ length: 12 }, (_, i) => ({
+    key: monthKey(year, i + 1),
+    label: new Date(2000, i, 1).toLocaleDateString(undefined, {
+      month: "short",
+    }),
+    total: 0,
+  }));
+  const yearPrefix = String(year).padStart(4, "0") + "-";
+  for (const [key, ms] of Object.entries(data.dailyMs)) {
+    if (key.startsWith(yearPrefix)) {
+      const bucket = months[Number(key.slice(5, 7)) - 1];
+      if (bucket) bucket.total += ms;
+    }
+  }
+  return {
+    days,
+    months,
+    monthTotal: days.reduce((sum, day) => sum + day.total, 0),
+    yearTotal: months.reduce((sum, m) => sum + m.total, 0),
+  };
+}
+export function studyYears(data: SelfManageData, currentYear: number) {
+  return [
+    ...new Set([
+      currentYear,
+      currentYear - 1,
+      ...Object.keys(data.dailyMs).map((day) => Number(day.slice(0, 4))),
+    ]),
+  ]
+    .filter((year) => Number.isInteger(year) && year >= 1 && year <= 9999)
+    .sort((a, b) => b - a);
+}
+
+// A single timeout for the real deadline instead of polling every 500 ms in
+// the background. Reschedule on Start, Pause, Resume, restore and sync unlock.
+export function watchFocusDeadline(store: {
+  readonly canEdit: boolean;
+  readonly focusSession: FocusSession | null;
+  subscribe: (listener: () => void) => () => void;
+  tickFocus: () => void;
+}) {
+  let scheduled: FocusSession | null | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const schedule = () => {
+    const next =
+      store.canEdit && store.focusSession?.startedAt != null
+        ? store.focusSession
+        : null;
+    if (next === scheduled) return;
+    scheduled = next;
+    clearTimeout(timer);
+    if (!next) return;
+    timer = setTimeout(
+      () => {
+        if (remainingMs(next) > 0) {
+          // The system clock may have changed while the timer was scheduled.
+          scheduled = undefined;
+          schedule();
+        } else {
+          store.tickFocus();
+        }
+      },
+      Math.max(10, remainingMs(next)),
+    );
+  };
+  const unsubscribe = store.subscribe(schedule);
+  schedule();
+  return () => {
+    unsubscribe();
+    clearTimeout(timer);
+  };
+}
