@@ -782,9 +782,16 @@ export class WorkspaceController {
     title: string,
     description: string,
     confirm: () => void,
+    selfManageAction?: "complete-task" | "delete-group",
   ) {
-    if (this.canEdit) {
-      this.dialog = { kind: "confirm", title, description, confirm };
+    if (this.canEdit && (!selfManageAction || !this.dialog)) {
+      this.dialog = {
+        kind: "confirm",
+        title,
+        description,
+        confirm,
+        selfManageAction,
+      };
       this.emit();
     }
   }
@@ -1479,25 +1486,61 @@ export class WorkspaceController {
     });
   }
   completeTask(taskId: string) {
-    if (!this.selfManage.tasks.some((t) => t.id === taskId)) return;
-    if (
-      this.updateSelfManage({
-        ...this.selfManage,
-        tasks: this.selfManage.tasks.filter((t) => t.id !== taskId),
-      })
-    )
-      this.showToast("Task completed and removed");
+    const task = this.selfManage.tasks.find((t) => t.id === taskId);
+    if (!task) return;
+    this.confirmation(
+      "Complete task?",
+      'Have you finished "' +
+        task.title +
+        '"? This task will be removed from your pending tasks.',
+      () => {
+        if (this.selfManage.tasks.find((t) => t.id === taskId) !== task) {
+          this.showToast("Task changed. Please review it again.", "error");
+          return;
+        }
+        if (
+          this.updateSelfManage({
+            ...this.selfManage,
+            tasks: this.selfManage.tasks.filter((t) => t.id !== taskId),
+          })
+        )
+          this.showToast("Task completed and removed");
+      },
+      "complete-task",
+    );
   }
   deleteTaskGroup(groupId: string) {
+    const group = this.selfManage.groups.find((g) => g.id === groupId);
+    if (!group) return;
+    const items = this.selfManage.tasks.filter((t) => t.groupId === groupId);
     this.confirmation(
-      "Delete deadline group?",
-      "Remove this group and all remaining tasks inside it?",
-      () =>
+      "Delete group?",
+      'Delete "' +
+        group.title +
+        '" and its ' +
+        items.length +
+        " pending " +
+        (items.length === 1 ? "task" : "tasks") +
+        "? This action cannot be undone.",
+      () => {
+        const latest = this.selfManage.tasks.filter(
+          (t) => t.groupId === groupId,
+        );
+        if (
+          this.selfManage.groups.find((g) => g.id === groupId) !== group ||
+          latest.length !== items.length ||
+          latest.some((t, i) => t !== items[i])
+        ) {
+          this.showToast("Group changed. Please review it again.", "error");
+          return;
+        }
         this.updateSelfManage({
           ...this.selfManage,
           groups: this.selfManage.groups.filter((g) => g.id !== groupId),
           tasks: this.selfManage.tasks.filter((t) => t.groupId !== groupId),
-        }),
+        });
+      },
+      "delete-group",
     );
   }
   startFocus(minutes: number) {
@@ -1534,7 +1577,7 @@ export class WorkspaceController {
     this.focusSession = { ...this.focusSession, startedAt: Date.now() };
     this.saveMetadata();
   }
-    endFocus(completed = false) {
+  endFocus(completed = false) {
     if (!this.canEdit || !this.focusSession) return;
     const session = this.focusSession;
     const endedAt = Date.now();
@@ -1554,7 +1597,6 @@ export class WorkspaceController {
     );
     if (completed) notifyFocusCompleted(session);
   }
-
   tickFocus() {
     if (
       this.canEdit &&
