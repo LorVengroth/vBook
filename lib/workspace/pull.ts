@@ -1,5 +1,6 @@
 import type {
   LocalMeta,
+  SelfManageData,
   Notespace,
   WorkspaceIndex,
   WorkspaceNode,
@@ -8,7 +9,10 @@ import { allPages, findNode, FORMAT } from "./tree";
 import { gitSHA } from "./images";
 
 /** Ignore local-only navigation and folder expansion; compare real structure and page references. */
-export async function fingerprint(spaces: Notespace[]) {
+export async function fingerprint(
+  spaces: Notespace[],
+  selfManage?: SelfManageData,
+) {
   function nodes(tree: WorkspaceNode[]): unknown[] {
     return tree.map((n) =>
       n.type === "folder"
@@ -25,10 +29,43 @@ export async function fingerprint(spaces: Notespace[]) {
           ],
     );
   }
+  const structure = spaces.map((n) => [
+    n.id,
+    n.name,
+    !!n.isDefault,
+    nodes(n.treeData),
+  ]);
+  // Preserve the old fingerprint for an empty dashboard (compatible migration).
+  const hasData =
+    selfManage &&
+    (selfManage.tasks.length ||
+      selfManage.groups.length ||
+      Object.keys(selfManage.dailyMs).length);
   return gitSHA(
     new TextEncoder().encode(
       JSON.stringify(
-        spaces.map((n) => [n.id, n.name, !!n.isDefault, nodes(n.treeData)]),
+        hasData
+          ? [
+              structure,
+              {
+                version: 1,
+                groups: selfManage.groups.map((g) => [
+                  g.id,
+                  g.title,
+                  g.deadline,
+                ]),
+                tasks: selfManage.tasks.map((t) => [
+                  t.id,
+                  t.title,
+                  t.groupId,
+                  t.deadline,
+                ]),
+                dailyMs: Object.entries(selfManage.dailyMs).sort(([a], [b]) =>
+                  a.localeCompare(b),
+                ),
+              },
+            ]
+          : structure,
       ),
     ),
   );
@@ -75,13 +112,14 @@ export async function preparePull(
   }
   const meta: LocalMeta = {
     format: FORMAT,
+    selfManage: remote.selfManage,
     notespaces,
     activeNotespaceId: notespaces.some((n) => n.id === activeId)
       ? activeId
       : remote.activeNotespaceId,
     baseRevision: remote.revision,
     baseGeneration: remote.generation ?? 0,
-    baseFingerprint: await fingerprint(remote.notespaces),
+    baseFingerprint: await fingerprint(remote.notespaces, remote.selfManage),
   };
   return { meta, live, invalidate };
 }
