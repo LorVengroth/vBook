@@ -137,7 +137,7 @@ export default function Sidebar() {
             <Icon name="export" size={14} stroke={2.4} color="#818cf8" />
             <span className="io-label">Export JSON</span>
           </button>
-          <label className="io-btn" title="Import JSON into a New Notespace">
+          <label className="io-btn" title="Import Notespace or Self Manage JSON">
             <Icon name="import" size={14} stroke={2.4} color="#34d399" />
             <span className="io-label">Import JSON</span>
             <input
