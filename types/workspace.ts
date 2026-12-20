@@ -69,6 +69,7 @@ export interface Notespace {
   updatedAt: string;
 }
 export interface WorkspaceIndex {
+  selfManage?: SelfManageData;
   format: "vbook-workspace-v3";
   revision: string;
   /** Monotonic revision number; absent in older V4 indexes. */
@@ -77,6 +78,8 @@ export interface WorkspaceIndex {
   notespaces: Notespace[];
 }
 export interface LocalMeta {
+  selfManage?: SelfManageData;
+  focusSession?: FocusSession | null;
   format: "vbook-workspace-v3";
   notespaces: Notespace[];
   activeNotespaceId: string;
@@ -122,3 +125,30 @@ export type Dialog =
       description: string;
       confirm: () => void;
     };
+
+// Global Self Manage data is part of the revisioned workspace JSON.
+export interface TaskGroup {
+  id: string;
+  title: string;
+  deadline: string;
+}
+export interface SelfTask {
+  id: string;
+  title: string;
+  // Tasks in a group inherit that group's single shared deadline.
+  groupId: string | null;
+  deadline: string | null;
+}
+export interface SelfManageData {
+  version: 1;
+  groups: TaskGroup[];
+  tasks: SelfTask[];
+  dailyMs: Record<string, number>;
+}
+// Device-local only, saved atomically with daily totals. Never published.
+export interface FocusSession {
+  durationMs: number;
+  remainingMs: number;
+  startedAt: number | null;
+  earnedMs: Record<string, number>;
+}
