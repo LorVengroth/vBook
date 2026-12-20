@@ -3331,5 +3331,41 @@
   .sm-calendar-grid {gap:2px;}
   .sm-confirm-card .modal-footer {flex-wrap:wrap;}
 }
+/* vBook — Task and group deadline countdown badges. */
+.sm-tasks .sm-deadline {
+  display:flex; flex-wrap:wrap; align-items:center; gap:7px;
+  min-width:0; max-width:100%; white-space:normal;
+}
+.sm-tasks .sm-task-text .sm-deadline {display:flex; margin-top:5px;}
+.sm-tasks .sm-deadline time {white-space:nowrap;}
+.sm-tasks .sm-deadline-badge {
+  display:inline-flex; align-items:center; gap:5px; max-width:100%;
+  border:1px solid; border-radius:999px; padding:3px 8px;
+  font-size:11px; font-weight:650; line-height:1.35;
+  font-variant-numeric:tabular-nums; white-space:normal;
+  overflow-wrap:anywhere;
+}
+.sm-tasks .sm-deadline-badge::before {
+  content:""; width:5px; height:5px; border-radius:50%;
+  background:currentColor; flex-shrink:0;
+}
+.sm-tasks .sm-deadline-badge.safe {
+  color:#6ee7b7; background:rgba(16,185,129,.11);
+  border-color:rgba(52,211,153,.28);
+}
+.sm-tasks .sm-deadline-badge.soon {
+  color:#fcd34d; background:rgba(245,158,11,.10);
+  border-color:rgba(251,191,36,.30);
+}
+.sm-tasks .sm-deadline-badge.urgent {
+  color:#fda4af; background:rgba(244,63,94,.11);
+  border-color:rgba(248,113,113,.30);
+}
+.sm-tasks .sm-group-head > .sm-deadline {flex:0 1 auto;}
+.sm-tasks .sm-group-head > .sm-actions {margin-left:auto; flex-shrink:0;}
+@media(max-width:767px) {
+  .sm-tasks .sm-deadline {gap:5px;}
+  .sm-tasks .sm-deadline-badge {font-size:10px; padding:3px 7px;}
+}
 
 
