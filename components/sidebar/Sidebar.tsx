@@ -127,7 +127,11 @@ export default function Sidebar() {
           <button
             type="button"
             className="io-btn"
-            title="Export Active Notespace as JSON"
+            title={
+              s.view === "self-manage"
+                ? "Export Self Manage JSON"
+                : "Export Active Notespace as JSON"
+            }
             onClick={() => void s.exportJSON()}
           >
             <Icon name="export" size={14} stroke={2.4} color="#818cf8" />
