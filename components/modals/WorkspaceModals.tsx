@@ -9,7 +9,23 @@ export default function WorkspaceModals() {
     ref = useRef<HTMLInputElement>(null),
     cancelRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (d?.kind === "confirm") cancelRef.current?.focus();
+    if (d?.kind === "confirm") {
+      const previous = document.activeElement;
+      cancelRef.current?.focus();
+      if (d.selfManageAction) {
+        return () => {
+          if (previous instanceof HTMLElement && previous.isConnected) {
+            previous.focus({ preventScroll: true });
+          } else {
+            document
+              .querySelector<HTMLButtonElement>(
+                ".sm-tasks .sm-card-head .sm-btn.primary",
+              )
+              ?.focus({ preventScroll: true });
+          }
+        };
+      }
+    }
     if (d?.kind === "node" || d?.kind === "notespace") {
       ref.current?.focus();
       if (
@@ -20,11 +36,15 @@ export default function WorkspaceModals() {
     }
   }, [d?.kind]);
   if (!d) return null;
-  if (d.kind === "confirm")
+  if (d.kind === "confirm") {
+    const complete = d.selfManageAction === "complete-task";
+    const glass = !!d.selfManageAction;
     return (
       <div
         id="confirm-modal"
-        className="modal-backdrop open"
+        className={
+          "modal-backdrop open" + (glass ? " sm-confirm-backdrop" : "")
+        }
         onKeyDown={(e) => {
           if (e.key === "Escape") {
             e.preventDefault();
@@ -32,7 +52,9 @@ export default function WorkspaceModals() {
           } else if (e.key === "Tab") {
             e.preventDefault();
             const buttons = Array.from(
-              e.currentTarget.querySelectorAll("button"),
+              e.currentTarget.querySelectorAll<HTMLButtonElement>(
+                "button:not(:disabled)",
+              ),
             );
             const index = buttons.indexOf(
               document.activeElement as HTMLButtonElement,
@@ -44,22 +66,38 @@ export default function WorkspaceModals() {
         }}
       >
         <div
-          className="modal-card"
-          style={{ maxWidth: 400 }}
+          className={"modal-card" + (glass ? " sm-confirm-card" : "")}
+          style={{ maxWidth: glass ? 460 : 400 }}
           role="dialog"
           aria-modal="true"
           aria-labelledby="confirm-title"
+          aria-describedby="confirm-message"
         >
           <div className="modal-head">
             <div
+              className={glass ? "sm-confirm-title" : undefined}
               style={{
                 display: "flex",
                 alignItems: "center",
                 gap: 10,
-                color: "#fda4af",
+                color: complete ? "#6ee7b7" : "#fda4af",
               }}
             >
-              <Icon name="warning" size={20} stroke={2.4} />
+              {glass ? (
+                <span
+                  className={
+                    "sm-confirm-icon" + (complete ? " success" : " danger")
+                  }
+                >
+                  <Icon
+                    name={complete ? "check" : "trash"}
+                    size={22}
+                    stroke={2}
+                  />
+                </span>
+              ) : (
+                <Icon name="warning" size={20} stroke={2.4} />
+              )}
               <h3 id="confirm-title" className="modal-title">
                 {d.title}
               </h3>
@@ -80,15 +118,19 @@ export default function WorkspaceModals() {
             <button
               type="button"
               id="confirm-action-btn"
-              className="btn-danger-confirm"
+              className={
+                complete ? "sm-complete-confirm" : "btn-danger-confirm"
+              }
+              disabled={!s.canEdit}
               onClick={() => s.submitDialog()}
             >
-              Confirm
+              {complete ? "Complete task" : glass ? "Delete group" : "Confirm"}
             </button>
           </div>
         </div>
       </div>
     );
+  }
   const submitOnEnter = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.nativeEvent.isComposing) return;
     if (e.key === "Enter") {
