@@ -201,6 +201,7 @@ export class WorkspaceStorage {
           exportedAt: backup.exportedAt,
           notespaceCount: backup.notespaces.length,
           unavailableCount: backup.unavailable.length,
+          hasSelfManage: backup.selfManage !== undefined,
         };
         ms.add(backup, RECOVERY_PREFIX + entry.id);
         ms.put([entry, ...(catalog || [])], RECOVERY_CATALOG);
