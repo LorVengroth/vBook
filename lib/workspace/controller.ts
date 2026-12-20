@@ -1,5 +1,17 @@
+import {
+  emptySelfManage,
+  finishSession,
+  pauseSession,
+  remainingMs,
+  startSession,
+} from "./self-manage";
+import { isSelfManage } from "./self-manage-schema.cjs";
 import type {
   Block,
+  FocusSession,
+  SelfManageData,
+  SelfTask,
+  TaskGroup,
   BlockKind,
   Dialog,
   EditorMode,
@@ -137,7 +149,11 @@ export class WorkspaceController {
   activeNotespaceId = DEFAULT_NOTESPACE_ID;
   activeBlockId: string | null = null;
   mode: EditorMode = "edit";
-  view: "workspace" | "github-sync" = "workspace";
+  view: "workspace" | "github-sync" | "self-manage" = "workspace";
+  private returnView: "workspace" | "self-manage" = "workspace";
+  selfManage = emptySelfManage();
+  focusSession: FocusSession | null = null;
+  focusFinished = false;
   search = "";
   rail = false;
   mobileOpen = false;
@@ -206,6 +222,12 @@ export class WorkspaceController {
   }
   private restore(meta: LocalMeta) {
     this.richSelection = null;
+    if (meta.selfManage !== undefined && !isSelfManage(meta.selfManage))
+      throw Error(
+        "Invalid local Self Manage data. Restore a backup before continuing.",
+      );
+    this.selfManage = meta.selfManage ?? emptySelfManage();
+    this.focusSession = meta.focusSession ?? null;
     this.notespaces = meta.notespaces;
     this.activeNotespaceId = meta.activeNotespaceId;
     this.baseRevision = meta.baseRevision ?? null;
@@ -263,10 +285,14 @@ export class WorkspaceController {
           this.restore({
             format: FORMAT,
             notespaces: remote.notespaces,
+            selfManage: remote.selfManage,
             activeNotespaceId: remote.activeNotespaceId,
             baseRevision: remote.revision,
             baseGeneration: remote.generation ?? 0,
-            baseFingerprint: await fingerprint(remote.notespaces),
+            baseFingerprint: await fingerprint(
+              remote.notespaces,
+              remote.selfManage,
+            ),
           });
         else {
           this.notespaces = this.readLegacy() || [seedNotespace()];
@@ -320,6 +346,8 @@ export class WorkspaceController {
       const meta: LocalMeta = {
         format: FORMAT,
         notespaces: metadata(this.notespaces),
+        selfManage: this.selfManage,
+        focusSession: this.focusSession,
         activeNotespaceId: this.activeNotespaceId,
         baseRevision: this.baseRevision,
         baseGeneration: this.baseGeneration,
@@ -447,12 +475,17 @@ export class WorkspaceController {
   }
   toggleSync() {
     if (!this.canEdit) return;
-    this.view = this.view === "workspace" ? "github-sync" : "workspace";
+    if (this.view === "github-sync") this.view = this.returnView;
+    else {
+      this.returnView = this.view;
+      this.view = "github-sync";
+    }
     this.mobileOpen = false;
     this.syncError = "";
     this.emit();
     if (this.view === "workspace") void this.loadActivePage();
-    else void this.refreshLocalRecoveryBackups();
+    else if (this.view === "github-sync")
+      void this.refreshLocalRecoveryBackups();
   }
   closeSync() {
     if (this.view === "github-sync") this.toggleSync();
@@ -579,6 +612,21 @@ export class WorkspaceController {
     try {
       const parsed = JSON.parse(await file.text());
       if (!this.canEdit) return;
+      if (parsed?.format === "vbook-self-manage-v1") {
+        if (!isSelfManage(parsed.data))
+          throw Error("Invalid Self Manage backup.");
+        this.confirmation(
+          "Import Self Manage JSON?",
+          "Replace current pending tasks, deadline groups and study totals? Your notes and active local timer will be kept.",
+          () => {
+            if (this.updateSelfManage(structuredClone(parsed.data))) {
+              this.openSelfManage();
+              this.showToast("Self Manage imported");
+            }
+          },
+        );
+        return;
+      }
       const recovery = readRecoveryBackup(parsed);
       if (recovery) {
         this.confirmation(
@@ -1298,6 +1346,31 @@ export class WorkspaceController {
   }
   async exportJSON() {
     if (!this.ready) return;
+    if (this.view === "self-manage") {
+      try {
+        const payload = {
+          format: "vbook-self-manage-v1",
+          exportedAt: now(),
+          data: this.selfManage,
+        };
+        const url = URL.createObjectURL(
+          new Blob([JSON.stringify(payload, null, 2)], {
+            type: "application/json",
+          }),
+        );
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "self-manage-" + now().slice(0, 10) + ".json";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        this.showToast("Self Manage JSON exported");
+      } catch (e) {
+        this.showToast(errorMessage(e), "error");
+      }
+      return;
+    }
     const ns = this.currentNs;
     if (!ns) return;
     try {
@@ -1344,6 +1417,171 @@ export class WorkspaceController {
       this.showToast(errorMessage(e), "error");
     }
   }
+  openSelfManage() {
+    if (!this.canEdit) return;
+    this.loadRequest?.abort();
+    this.richSelection = null;
+    this.activeBlockId = null;
+    this.view = "self-manage";
+    this.mobileOpen = false;
+    this.emit();
+    void this.pullLatest();
+  }
+  closeSelfManage() {
+    if (!this.canEdit) return;
+    this.view = "workspace";
+    this.emit();
+    void this.loadActivePage();
+  }
+  private updateSelfManage(next: SelfManageData) {
+    if (!this.canEdit) return false;
+    if (!isSelfManage(next)) {
+      this.showToast("Invalid task, deadline or statistics.", "error");
+      return false;
+    }
+    this.selfManage = next;
+    this.saveMetadata();
+    return true;
+  }
+  saveTask(value: Omit<SelfTask, "id">, editId?: string) {
+    if (editId && !this.selfManage.tasks.some((t) => t.id === editId)) {
+      this.showToast("This task no longer exists.", "error");
+      return false;
+    }
+    const task: SelfTask = {
+      ...value,
+      title: value.title.trim(),
+      id: editId ?? id("task"),
+    };
+    return this.updateSelfManage({
+      ...this.selfManage,
+      tasks: editId
+        ? this.selfManage.tasks.map((t) => (t.id === editId ? task : t))
+        : [...this.selfManage.tasks, task],
+    });
+  }
+  saveTaskGroup(value: Omit<TaskGroup, "id">, editId?: string) {
+    if (editId && !this.selfManage.groups.some((g) => g.id === editId)) {
+      this.showToast("This group no longer exists.", "error");
+      return false;
+    }
+    const group: TaskGroup = {
+      ...value,
+      title: value.title.trim(),
+      id: editId ?? id("group"),
+    };
+    return this.updateSelfManage({
+      ...this.selfManage,
+      groups: editId
+        ? this.selfManage.groups.map((g) => (g.id === editId ? group : g))
+        : [...this.selfManage.groups, group],
+    });
+  }
+  completeTask(taskId: string) {
+    if (!this.selfManage.tasks.some((t) => t.id === taskId)) return;
+    if (
+      this.updateSelfManage({
+        ...this.selfManage,
+        tasks: this.selfManage.tasks.filter((t) => t.id !== taskId),
+      })
+    )
+      this.showToast("Task completed and removed");
+  }
+  deleteTaskGroup(groupId: string) {
+    this.confirmation(
+      "Delete deadline group?",
+      "Remove this group and all remaining tasks inside it?",
+      () =>
+        this.updateSelfManage({
+          ...this.selfManage,
+          groups: this.selfManage.groups.filter((g) => g.id !== groupId),
+          tasks: this.selfManage.tasks.filter((t) => t.groupId !== groupId),
+        }),
+    );
+  }
+  startFocus(minutes: number) {
+    if (!this.canEdit || this.focusSession) return;
+    try {
+      this.focusSession = startSession(minutes);
+      this.focusFinished = false;
+      this.saveMetadata();
+    } catch (e) {
+      this.showToast(errorMessage(e), "error");
+    }
+  }
+  pauseFocus() {
+    if (
+      !this.canEdit ||
+      !this.focusSession ||
+      this.focusSession.startedAt === null
+    )
+      return;
+    if (remainingMs(this.focusSession) === 0) {
+      this.endFocus(true);
+      return;
+    }
+    this.focusSession = pauseSession(this.focusSession);
+    this.saveMetadata();
+  }
+  resumeFocus() {
+    if (
+      !this.canEdit ||
+      !this.focusSession ||
+      this.focusSession.startedAt !== null
+    )
+      return;
+    this.focusSession = { ...this.focusSession, startedAt: Date.now() };
+    this.saveMetadata();
+  }
+  endFocus(completed = false) {
+    if (!this.canEdit || !this.focusSession) return;
+    const next = finishSession(this.selfManage, this.focusSession);
+    if (!isSelfManage(next)) {
+      this.showToast("Study totals could not be saved.", "error");
+      return;
+    }
+    // Persist the totals and clear the timer in the SAME metadata transaction.
+    this.selfManage = next;
+    this.focusSession = null;
+    this.focusFinished = completed;
+    this.saveMetadata();
+    this.showToast(
+      completed ? "Focus complete! Time for a break." : "Focus time saved.",
+    );
+  }
+  tickFocus() {
+    if (
+      this.canEdit &&
+      this.focusSession &&
+      remainingMs(this.focusSession) === 0
+    )
+      this.endFocus(true);
+  }
+  dismissFocusNotice() {
+    this.focusFinished = false;
+    this.emit();
+  }
+  async restoreSelfManageRecovery(backupId: string) {
+    if (!this.canEdit) return;
+    try {
+      const backup = readRecoveryBackup(
+        await this.storage.readLocalRecoveryBackup(backupId),
+      );
+      if (!this.canEdit || !backup?.selfManage) return;
+      this.confirmation(
+        "Restore Self Manage?",
+        "Replace current tasks and learning totals with those in this backup. Notes and any active local timer stay unchanged.",
+        () => {
+          if (this.updateSelfManage(structuredClone(backup.selfManage!))) {
+            this.openSelfManage();
+            this.showToast("Self Manage restored");
+          }
+        },
+      );
+    } catch (e) {
+      this.showToast(errorMessage(e), "error");
+    }
+  }
   private reportPullConflict(revision: string, message: string) {
     this.pullNotice = message;
     if (this.lastConflictRevision !== revision) {
@@ -1358,7 +1596,7 @@ export class WorkspaceController {
       !this.started ||
       !this.canEdit ||
       this.checkingRemote ||
-      this.view !== "workspace" ||
+      this.view === "github-sync" ||
       this.blockDragging ||
       this.treeDragging ||
       this.editingTitleId ||
@@ -1373,7 +1611,7 @@ export class WorkspaceController {
         !remote ||
         !this.started ||
         !this.canEdit ||
-        this.view !== "workspace" ||
+        String(this.view) === "github-sync" ||
         this.blockDragging ||
         this.treeDragging ||
         this.editingTitleId ||
@@ -1389,7 +1627,10 @@ export class WorkspaceController {
         if (this.baseFingerprint === null || this.baseGeneration === null) {
           this.pulling = true;
           this.emit();
-          this.baseFingerprint = await fingerprint(remote.notespaces);
+          this.baseFingerprint = await fingerprint(
+            remote.notespaces,
+            remote.selfManage,
+          );
           this.baseGeneration = generation;
           this.saveMetadata();
           await this.storage.flush();
@@ -1421,7 +1662,8 @@ export class WorkspaceController {
         this.captureFailure ||
         this.storageStatus === "Save failed" ||
         this.storage.drafts.size > 0 ||
-        (await fingerprint(this.notespaces)) !== this.baseFingerprint
+        (await fingerprint(this.notespaces, this.selfManage)) !==
+          this.baseFingerprint
       ) {
         this.reportPullConflict(
           remote.revision,
@@ -1435,6 +1677,7 @@ export class WorkspaceController {
         this.activeNotespaceId,
       );
       this.loadRequest?.abort();
+      meta.focusSession = this.focusSession;
       await this.storage.adoptRemote(meta, live, invalidate);
       if (!this.started) return false;
       this.restore(meta);
@@ -1523,8 +1766,11 @@ export class WorkspaceController {
         throw Error("Local saving failed. Your notes were not replaced.");
       const remote = await this.recoveryIndex(controller.signal);
       if (!active()) return;
-      const localHash = await fingerprint(this.notespaces);
-      const remoteHash = await fingerprint(remote.notespaces);
+      const localHash = await fingerprint(this.notespaces, this.selfManage);
+      const remoteHash = await fingerprint(
+        remote.notespaces,
+        remote.selfManage,
+      );
       if (!active()) return;
       // Clean, verified local metadata needs no duplicate backup. Unknown
       // revisions, pending page edits, and metadata edits MUST be protected.
@@ -1544,6 +1790,7 @@ export class WorkspaceController {
           this.notespaces,
           this.baseRevision,
           controller.signal,
+          this.selfManage,
         );
         if (!active()) return;
       }
@@ -1567,6 +1814,7 @@ export class WorkspaceController {
       this.emit();
       // The backup and replacement commit together, or neither commits.
       // Invalidate every page so a manual pull reads the freshly deployed version.
+      meta.focusSession = this.focusSession;
       await this.storage.adoptRemote(
         meta,
         live,
@@ -1582,7 +1830,7 @@ export class WorkspaceController {
       this.pullNotice = "";
       this.lastConflictRevision = null;
       this.syncError = "";
-      this.view = "workspace";
+      this.view = this.returnView;
       this.mobileOpen = false;
       if (backup) {
         void this.refreshLocalRecoveryBackups();
@@ -1713,6 +1961,7 @@ export class WorkspaceController {
         throw Error("Local save failed. Export backup first.");
       const { index, changed, result } = await publishWorkspace({
         notespaces: this.notespaces,
+        selfManage: this.selfManage,
         activeNotespaceId: this.activeNotespaceId,
         baseRevision: this.baseRevision,
         dirtyKeys: new Set(this.storage.drafts),
@@ -1725,7 +1974,10 @@ export class WorkspaceController {
         if (changed.has(p.key)) Object.assign(p, changed.get(p.key));
       this.baseRevision = index.revision;
       this.baseGeneration = index.generation ?? 0;
-      this.baseFingerprint = await fingerprint(index.notespaces);
+      this.baseFingerprint = await fingerprint(
+        index.notespaces,
+        index.selfManage,
+      );
       this.pullNotice = "";
       this.lastConflictRevision = null;
       this.saveMetadata();
