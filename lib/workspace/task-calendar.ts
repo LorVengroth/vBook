@@ -38,3 +38,25 @@ export function calendarDays(month: string): (string | null)[] {
     moveCalendarDay(first, i - weekday),
   );
 }
+
+// Count calendar days, not 24-hour periods in the device's local timezone.
+// "today" is supplied from the user's local date; stored deadlines stay unchanged.
+export function deadlineCountdown(
+  deadline: string,
+  today: string,
+): { days: number; label: string; tone: "safe" | "soon" | "urgent" } | null {
+  if (!calendarDate(deadline) || !calendarDate(today)) return null;
+  const days =
+    (Date.parse(deadline + "T00:00:00Z") - Date.parse(today + "T00:00:00Z")) /
+    86400000;
+  return {
+    days,
+    label:
+      days < 0
+        ? "Overdue by " + Math.abs(days) + (days === -1 ? " day" : " days")
+        : days === 0
+          ? "Due today"
+          : days + (days === 1 ? " day left" : " days left"),
+    tone: days >= 7 ? "safe" : days >= 3 ? "soon" : "urgent",
+  };
+}
