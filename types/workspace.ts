@@ -124,6 +124,7 @@ export type Dialog =
       title: string;
       description: string;
       confirm: () => void;
+      selfManageAction?: "complete-task" | "delete-group";
     };
 
 // Global Self Manage data is part of the revisioned workspace JSON.
