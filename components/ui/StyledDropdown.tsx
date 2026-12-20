@@ -17,6 +17,9 @@ export default function StyledDropdown({
   label,
   id,
   className = "",
+  menuClassName = "",
+  menuMinWidth = 210,
+  menuMaxHeight = 376,
   disabled = false,
   restoreFocusOnSelect = true,
 }: {
@@ -26,6 +29,9 @@ export default function StyledDropdown({
   label: string;
   id?: string;
   className?: string;
+  menuClassName?: string;
+  menuMinWidth?: number;
+  menuMaxHeight?: number;
   disabled?: boolean;
   restoreFocusOnSelect?: boolean;
 }) {
@@ -51,14 +57,20 @@ export default function StyledDropdown({
         setOpen(false);
         return;
       }
-      const width = Math.min(Math.max(r.width + 12, 210), innerWidth - 16);
+      const width = Math.min(
+        Math.max(r.width + 12, menuMinWidth),
+        innerWidth - 16,
+      );
       const below = innerHeight - r.bottom - 15,
         above = r.top - 15;
-      const up = below < 240 && above > below;
+      const preferred = menuClassName
+        ? Math.min(menuMaxHeight, menu.current?.scrollHeight || menuMaxHeight)
+        : 240;
+      const up = below < preferred && above > below;
       setPosition({
         width,
         left: Math.max(8, Math.min(r.left - 6, innerWidth - width - 8)),
-        maxHeight: Math.max(0, Math.min(376, up ? above : below)),
+        maxHeight: Math.max(0, Math.min(menuMaxHeight, up ? above : below)),
         top: up ? "auto" : r.bottom + 7,
         bottom: up ? innerHeight - r.top + 7 : "auto",
       });
@@ -88,7 +100,7 @@ export default function StyledDropdown({
       document.removeEventListener("pointerdown", outside);
       cancelAnimationFrame(focus);
     };
-  }, [open]);
+  }, [open, menuClassName, menuMinWidth, menuMaxHeight]);
   return (
     <>
       <button
@@ -116,7 +128,10 @@ export default function StyledDropdown({
         createPortal(
           <div
             ref={menu}
-            className="styled-dropdown-menu"
+            className={
+              "styled-dropdown-menu" +
+              (menuClassName ? " " + menuClassName : "")
+            }
             id={menuId}
             role="menu"
             aria-label={label}
