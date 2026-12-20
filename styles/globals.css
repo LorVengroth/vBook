@@ -3182,5 +3182,154 @@
   .sm-history-controls .sm-history-field {flex:1;}
   .sm-history-dropdown.styled-dropdown-trigger {width:100%;min-width:0;}
 }
+/* vBook — Self Manage task controls, calendar and confirmations. */
+.sm-main-grid {align-items:start;}
+.sm-tasks {align-self:start;height:auto;min-height:0;}
+.sm-task-heading-icon {
+  display:inline-grid;place-items:center;width:29px;height:29px;
+  color:#eee9ff;border:1px solid rgba(165,148,255,.38);border-radius:9px;
+  background:linear-gradient(135deg,rgba(139,110,236,.85),rgba(91,72,198,.9));
+}
+.sm-tasks .sm-group {
+  border-radius:13px;background:rgba(30,41,59,.45);
+  border-color:rgba(148,163,184,.23);
+}
+.sm-tasks .sm-group-head {padding:12px;background:rgba(148,163,184,.055);}
+.sm-tasks .sm-collapse {gap:9px;}
+.sm-tasks .sm-chevron {color:#b5bdd2;flex-shrink:0;}
+.sm-tasks .sm-task-row {padding:12px 13px;gap:11px;}
+.sm-tasks .sm-group:not(.sm-standalone) .sm-task-row {
+  margin-left:16px;border-left:1px solid rgba(148,163,184,.15);
+}
+.sm-tasks .sm-icon-btn {
+  width:30px;height:30px;border:1px solid rgba(148,163,184,.16);border-radius:8px;
+  color:#a9b5c8;background:rgba(148,163,184,.06);
+}
+.sm-tasks .sm-icon-btn:hover {border-color:rgba(165,180,252,.56);color:#f1f5f9;}
+.sm-tasks .sm-icon-btn.danger:hover {border-color:rgba(248,113,113,.48);color:#fda4af;}
+.sm-tasks .sm-task-row input[type=checkbox] {
+  appearance:none;-webkit-appearance:none;
+  display:grid;place-items:center;width:21px;height:21px;margin:0;
+  border:1.5px solid rgba(148,163,184,.68);border-radius:6px;
+  background:rgba(15,23,42,.58);cursor:pointer;
+  transition:border-color .15s, background .15s;
+}
+.sm-tasks .sm-task-row input[type=checkbox]::after {
+  content:"";width:9px;height:5px;border-left:2px solid #6ee7b7;
+  border-bottom:2px solid #6ee7b7;transform:translateY(-1px) rotate(-45deg);
+  opacity:0;
+}
+.sm-tasks .sm-task-row input[type=checkbox]:hover:not(:disabled),
+.sm-tasks .sm-task-row input[type=checkbox]:checked {
+  border-color:#34d399;background:rgba(16,185,129,.13);
+}
+.sm-tasks .sm-task-row input[type=checkbox]:hover:not(:disabled)::after,
+.sm-tasks .sm-task-row input[type=checkbox]:checked::after {opacity:1;}
+.sm-tasks .sm-task-row input[type=checkbox]:disabled {opacity:.45;cursor:not-allowed;}
+.sm-tasks .sm-task-row input[type=checkbox]:focus-visible {
+  outline:2px solid #a5b4fc;outline-offset:3px;
+}
+.sm-tasks .sm-empty {padding:24px 10px;}
+.sm-tasks .sm-editor {
+  border-radius:13px;border-color:rgba(148,163,184,.28);
+  background:linear-gradient(145deg,rgba(37,46,66,.74),rgba(18,26,43,.8));
+  padding:15px;gap:14px;
+}
+.sm-editor-head {display:flex;align-items:center;justify-content:space-between;gap:10px;}
+.sm-editor-head h3 {font-size:16px;letter-spacing:-.15px;}
+.sm-editor-field {
+  display:grid;gap:6px;min-width:0;color:var(--text-secondary);font-size:12px;
+}
+.sm-tasks .sm-editor input,
+.sm-tasks .sm-group-dropdown.styled-dropdown-trigger,
+.sm-tasks .sm-date-trigger {
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  width:100%;min-width:0;min-height:42px;padding:10px 12px;
+  color:var(--text-primary);background:rgba(15,23,42,.60);
+  border:1px solid rgba(148,163,184,.28);border-radius:10px;
+  font-size:14px;font-family:inherit;text-align:left;
+}
+.sm-tasks .sm-date-trigger svg,
+.sm-tasks .sm-group-dropdown svg {color:#a5b4fc;flex-shrink:0;}
+.sm-tasks .sm-editor input:focus,
+.sm-tasks .sm-group-dropdown[aria-expanded="true"],
+.sm-tasks .sm-date-trigger[aria-expanded="true"],
+.sm-tasks .sm-group-dropdown:focus-visible,
+.sm-tasks .sm-date-trigger:focus-visible {
+  border-color:#a78bfa;outline:2px solid rgba(167,139,250,.35);outline-offset:1px;
+}
+.sm-calendar {
+  width:100%;max-width:344px;box-sizing:border-box;padding:12px;
+  color:#e2e8f0;border:1px solid rgba(148,163,184,.32);border-radius:13px;
+  background:linear-gradient(145deg,rgba(37,46,66,.98),rgba(22,29,47,.98));
+  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  box-shadow:0 12px 26px rgba(0,0,0,.24);
+}
+.sm-calendar-head {display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:12px;}
+.sm-calendar-head strong {font-size:14px;font-weight:700;text-align:center;color:#f1f5f9;}
+.sm-prev-month {transform:rotate(180deg);}
+.sm-calendar-grid {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;}
+.sm-calendar-weekdays {margin-bottom:5px;color:#aab5ca;text-align:center;font-size:11px;}
+.sm-calendar-weekdays span {padding:5px 0;}
+.sm-calendar-day {
+  display:grid;place-items:center;min-width:0;min-height:34px;padding:0;
+  font-size:13px;font-weight:550;font-variant-numeric:tabular-nums;
+  border-radius:8px;border:1px solid transparent;color:#e2e8f0;
+}
+.sm-calendar-day.outside {color:#8290a7;}
+.sm-calendar-day[aria-current="date"] {border-color:rgba(167,139,250,.85);}
+.sm-calendar-day:hover {background:rgba(148,163,184,.13);}
+.sm-calendar-day[aria-pressed="true"] {
+  color:#fff;border-color:#a78bfa;background:linear-gradient(145deg,#7c64ed,#6045d7);
+}
+.sm-calendar-day:focus-visible,.sm-calendar-footer button:focus-visible {
+  outline:2px solid #a5b4fc;outline-offset:-2px;
+}
+.sm-calendar-footer {
+  display:flex;justify-content:space-between;align-items:center;gap:10px;
+  margin-top:9px;padding-top:9px;border-top:1px solid rgba(148,163,184,.18);
+}
+.sm-calendar-footer button {padding:7px 8px;border-radius:7px;font-size:12px;color:#cbd5e1;}
+.sm-calendar-footer button:hover {background:rgba(148,163,184,.12);}
+.sm-calendar-footer .sm-calendar-today {color:#b9a3ff;font-weight:650;}
+.modal-backdrop.sm-confirm-backdrop {
+  background:rgba(4,8,18,.65);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);
+}
+.modal-card.sm-confirm-card {
+  background:linear-gradient(145deg,rgba(39,48,68,.97),rgba(20,28,45,.98));
+  border:1px solid rgba(148,163,184,.36);border-radius:16px;padding:22px;
+  box-shadow:0 18px 54px rgba(0,0,0,.38);
+  max-height:calc(100vh - 32px);overflow-y:auto;
+}
+.sm-confirm-card .sm-confirm-title {gap:12px!important;}
+.sm-confirm-icon {
+  width:36px;height:36px;display:grid;place-items:center;flex-shrink:0;border-radius:11px;
+}
+.sm-confirm-icon.success {color:#6ee7b7;background:rgba(16,185,129,.14);border:1px solid rgba(52,211,153,.43);}
+.sm-confirm-icon.danger {color:#fda4af;background:rgba(244,63,94,.12);border:1px solid rgba(248,113,113,.3);}
+.sm-confirm-card .modal-title {font-size:18px;}
+.sm-confirm-card .modal-sub {font-size:14px;line-height:1.65;overflow-wrap:anywhere;color:#cbd5e1;}
+.sm-confirm-card .btn-cancel,
+.sm-confirm-card .btn-danger-confirm,
+.sm-confirm-card .sm-complete-confirm {
+  min-height:39px;padding:9px 14px;border:1px solid rgba(148,163,184,.25);
+  border-radius:9px;font-size:13px;font-weight:650;
+}
+.sm-confirm-card .btn-cancel {background:rgba(148,163,184,.085);}
+.sm-confirm-card .sm-complete-confirm {background:#087d55;color:#fff;border-color:#249b72;}
+.sm-confirm-card .sm-complete-confirm:hover:not(:disabled) {background:#096b4a;}
+.sm-confirm-card .btn-danger-confirm {background:#bc3048;color:#fff;border-color:#e05a70;}
+.sm-confirm-card .btn-danger-confirm:hover:not(:disabled) {background:#a8273c;}
+.sm-confirm-card button:focus-visible {outline:2px solid #a5b4fc;outline-offset:3px;}
+@media(max-width:767px) {
+  .sm-tasks .sm-group-head {gap:6px;padding:10px;}
+  .sm-tasks .sm-collapse {flex-basis:100%;}
+  .sm-tasks .sm-group-head .sm-actions {margin-left:auto;}
+  .sm-tasks .sm-group:not(.sm-standalone) .sm-task-row {margin-left:9px;}
+  .sm-tasks .sm-task-row {padding:10px;gap:9px;}
+  .sm-calendar {max-width:100%;padding:10px;}
+  .sm-calendar-grid {gap:2px;}
+  .sm-confirm-card .modal-footer {flex-wrap:wrap;}
+}
 
 
