@@ -2,12 +2,14 @@
 import { useWorkspace } from "@/hooks/useWorkspace";
 import { Icon } from "@/components/ui/Icon";
 import Breadcrumbs from "./Breadcrumbs";
+import { FocusIndicator } from "@/components/self-manage/SelfManage";
 export default function Topbar() {
   const s = useWorkspace(),
     isSync = s.view === "github-sync",
-    page = s.activeNode?.type === "page";
+    page = s.view === "workspace" && s.activeNode?.type === "page",
+    overview = s.view === "workspace" && !page;
   return (
-    <header className={"topbar" + (!isSync && !page ? " overview-topbar" : "")}>
+    <header className={"topbar" + (overview ? " overview-topbar" : "")}>
       <div className="topbar-left">
         <button
           type="button"
@@ -20,6 +22,7 @@ export default function Topbar() {
         <Breadcrumbs />
       </div>
       <div className="topbar-right">
+        <FocusIndicator />
         <span
           id="last-saved-label"
           className={
@@ -54,7 +57,7 @@ export default function Topbar() {
         </div>
         <div
           id="folder-header-actions"
-          className={"folder-hdr-actions" + (!isSync && !page ? " open" : "")}
+          className={"folder-hdr-actions" + (overview ? " open" : "")}
         >
           <button
             type="button"
