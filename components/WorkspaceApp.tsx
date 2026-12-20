@@ -45,7 +45,11 @@ export default function WorkspaceApp() {
         void store.storage.flush().catch(() => {});
       else if (document.visibilityState === "visible") void store.pullLatest();
     };
-    const focus = () => void store.pullLatest();
+    const focus = () => {
+      store.tickFocus();
+      void store.pullLatest();
+    };
+    const focusTick = setInterval(() => store.tickFocus(), 500);
     const poll = setInterval(() => {
       if (document.visibilityState === "visible") void store.pullLatest();
     }, 60000);
@@ -79,6 +83,7 @@ export default function WorkspaceApp() {
       window.removeEventListener("focus", focus);
       window.removeEventListener("online", focus);
       clearInterval(poll);
+      clearInterval(focusTick);
       void store.dispose();
     };
   }, [store]);
