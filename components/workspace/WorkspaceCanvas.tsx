@@ -5,6 +5,7 @@ import { Icon } from "@/components/ui/Icon";
 import FolderView from "./FolderView";
 import LessonPage from "@/components/editor/LessonPage";
 import GitHubSyncPage from "@/components/sync/GitHubSyncPage";
+import SelfManage from "@/components/self-manage/SelfManage";
 export default function WorkspaceCanvas() {
   const s = useWorkspace(),
     [dragging, setDragging] = useState(false),
@@ -12,7 +13,9 @@ export default function WorkspaceCanvas() {
   return (
     <div
       id="workspace-scroll"
-      className="workspace-scroll"
+      className={
+        "workspace-scroll" + (s.view === "self-manage" ? " sm-scroll" : "")
+      }
       onDragOver={(e) => {
         if (
           s.canEdit &&
@@ -59,7 +62,12 @@ export default function WorkspaceCanvas() {
           </div>
         </div>
       </div>
-      <div id="page-container" className="page-canvas">
+      <div
+        id="page-container"
+        className={
+          "page-canvas" + (s.view === "self-manage" ? " sm-canvas" : "")
+        }
+      >
         {s.loading ? (
           <div className="empty-box">Loading workspace…</div>
         ) : s.startupError ? (
@@ -77,6 +85,8 @@ export default function WorkspaceCanvas() {
           </div>
         ) : s.view === "github-sync" ? (
           <GitHubSyncPage />
+        ) : s.view === "self-manage" ? (
+          <SelfManage />
         ) : n?.type === "page" ? (
           <LessonPage key={n.id} page={n} />
         ) : (
