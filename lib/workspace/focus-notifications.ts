@@ -61,6 +61,7 @@ function show(title: string, body: string, tag: string) {
       body,
       tag,
       silent: true,
+      icon: "/vbook-notification.png",
     });
     alert.onclick = () => {
       window.focus();
