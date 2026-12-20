@@ -148,8 +148,9 @@ export function studyYears(data: SelfManageData, currentYear: number) {
   return [
     ...new Set([
       currentYear,
-      currentYear - 1,
-      ...Object.keys(data.dailyMs).map((day) => Number(day.slice(0, 4))),
+      ...Object.entries(data.dailyMs)
+        .filter(([, ms]) => ms > 0)
+        .map(([day]) => Number(day.slice(0, 4))),
     ]),
   ]
     .filter((year) => Number.isInteger(year) && year >= 1 && year <= 9999)
