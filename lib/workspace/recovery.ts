@@ -1,4 +1,10 @@
-import type { Notespace, PageNode, WorkspaceIndex } from "@/types/workspace";
+import { isSelfManage } from "./self-manage-schema.cjs";
+import type {
+  Notespace,
+  PageNode,
+  WorkspaceIndex,
+  SelfManageData,
+} from "@/types/workspace";
 import type { WorkspaceStorage } from "./storage";
 import { embedImage } from "./images";
 import {
@@ -14,6 +20,7 @@ import {
 export const RECOVERY_FORMAT = "vbook-recovery-v1";
 export type RecoveryBackup = {
   format: typeof RECOVERY_FORMAT;
+  selfManage?: SelfManageData;
   exportedAt: string;
   sourceRevision: string | null;
   notespaces: { name: string; data: unknown[] }[];
@@ -25,6 +32,7 @@ export type LocalRecoveryEntry = {
   exportedAt: string;
   notespaceCount: number;
   unavailableCount: number;
+  hasSelfManage?: boolean;
 };
 
 export function assertNotOlder(
@@ -69,6 +77,7 @@ export async function buildRecoveryBackup(
   spaces: Notespace[],
   revision: string | null,
   signal?: AbortSignal,
+  selfManage?: SelfManageData,
 ): Promise<RecoveryBackup> {
   const original = new Map(allPages(spaces).map((p) => [p.key, p]));
   if ([...storage.drafts].some((k) => !original.has(k)))
@@ -142,6 +151,7 @@ export async function buildRecoveryBackup(
   requireActive(signal);
   return {
     format: RECOVERY_FORMAT,
+    selfManage: selfManage ? structuredClone(selfManage) : undefined,
     exportedAt: now(),
     sourceRevision: revision,
     notespaces: copies.map((ns) => ({ name: ns.name, data: ns.treeData })),
@@ -162,5 +172,7 @@ export function readRecoveryBackup(value: unknown): RecoveryBackup | null {
     b.unavailable.some((v) => typeof v !== "string")
   )
     throw Error("Invalid vBook recovery backup.");
+  if (b.selfManage !== undefined && !isSelfManage(b.selfManage))
+    throw Error("Invalid Self Manage backup.");
   return b as RecoveryBackup;
 }
