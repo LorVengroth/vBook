@@ -1534,9 +1534,12 @@ export class WorkspaceController {
     this.focusSession = { ...this.focusSession, startedAt: Date.now() };
     this.saveMetadata();
   }
-  endFocus(completed = false) {
+    endFocus(completed = false) {
     if (!this.canEdit || !this.focusSession) return;
-    const next = finishSession(this.selfManage, this.focusSession);
+    const session = this.focusSession;
+    const endedAt = Date.now();
+    completed = completed || remainingMs(session, endedAt) === 0;
+    const next = finishSession(this.selfManage, session, endedAt);
     if (!isSelfManage(next)) {
       this.showToast("Study totals could not be saved.", "error");
       return;
@@ -1549,7 +1552,9 @@ export class WorkspaceController {
     this.showToast(
       completed ? "Focus complete! Time for a break." : "Focus time saved.",
     );
+    if (completed) notifyFocusCompleted(session);
   }
+
   tickFocus() {
     if (
       this.canEdit &&
