@@ -19,8 +19,8 @@ export default function PullRecoveryCard() {
       </div>
       <p className="gh-recovery-copy">
         Replace this device's workspace with the latest deployed GitHub data.
-        Unsynced or unverified local notes are backed up automatically in this
-        browser.
+        Unsynced or unverified local notes and Self Manage data are backed up
+        automatically in this browser.
       </p>
       {s.pullRecoveryError && (
         <div className="gh-error-box" role="alert">
@@ -93,6 +93,16 @@ export default function PullRecoveryCard() {
                   >
                     <Icon name="import" size={13} /> Restore
                   </button>
+                  {entry.hasSelfManage && (
+                    <button
+                      type="button"
+                      className="gh-back-btn"
+                      disabled={!s.canEdit}
+                      onClick={() => void s.restoreSelfManageRecovery(entry.id)}
+                    >
+                      Restore Self Manage
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="gh-back-btn"
