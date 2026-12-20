@@ -49,6 +49,20 @@ export default function Sidebar() {
           </button>
         </div>
       </div>
+
+          <button
+        type="button"
+        className={"sm-nav" + (s.view === "self-manage" ? " active" : "")}
+        onClick={() => s.openSelfManage()}
+        disabled={!s.canEdit}
+        title="Self Manage"
+        aria-current={s.view === "self-manage" ? "page" : undefined}
+      >
+        <Icon name="check" size={17} />
+        <span>Self Manage</span>
+      </button>
+
+      
       <div className="sidebar-controls">
         <NotespacePicker />
         <div className="search-wrap">
