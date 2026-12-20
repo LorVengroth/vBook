@@ -2,6 +2,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useWorkspace } from "@/hooks/useWorkspace";
 import { Icon } from "@/components/ui/Icon";
+import StyledDropdown from "@/components/ui/StyledDropdown";
 import type { SelfTask, TaskGroup } from "@/types/workspace";
 import {
   dateKey,
@@ -613,11 +614,12 @@ function Statistics() {
     month: number;
   } | null>(null);
   const [range, setRange] = useState<"week" | "month" | "year">("month");
-  const year = selection?.year ?? currentYear;
-  const month = selection?.month ?? currentMonth;
-  const years = [
-    ...new Set([...studyYears(s.selfManage, currentYear), year]),
-  ].sort((a, b) => b - a);
+  const years = studyYears(s.selfManage, currentYear);
+  // If a recovery or pull removes the selected year's data, return to today.
+  const selectedPeriod =
+    selection && years.includes(selection.year) ? selection : null;
+  const year = selectedPeriod?.year ?? currentYear;
+  const month = selectedPeriod?.month ?? currentMonth;
   const monthName = (m: number) =>
     new Date(2000, m - 1, 1).toLocaleDateString(undefined, { month: "long" });
   const report = calendarStudy(s.selfManage, year, month);
@@ -678,40 +680,41 @@ function Statistics() {
         </div>
       </div>
       <div className="sm-history-controls">
-        <label>
-          Month
-          <select
-            aria-label="Statistics month"
-            value={month}
-            onChange={(e) => {
-              setSelection({ year, month: Number(e.target.value) });
+        <div className="sm-history-field">
+          <span className="sm-history-label">Month</span>
+          <StyledDropdown
+            label="Statistics month"
+            value={String(month)}
+            className="sm-history-dropdown sm-month-dropdown"
+            menuClassName="sm-history-menu"
+            menuMinWidth={164}
+            menuMaxHeight={480}
+            options={Array.from(
+              { length: 12 },
+              (_, i) => [String(i + 1), monthName(i + 1)] as const,
+            )}
+            onChange={(value) => {
+              setSelection({ year, month: Number(value) });
               setRange("month");
             }}
-          >
-            {Array.from({ length: 12 }, (_, i) => (
-              <option key={i + 1} value={i + 1}>
-                {monthName(i + 1)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Year
-          <select
-            aria-label="Statistics year"
-            value={year}
-            onChange={(e) => {
-              setSelection({ year: Number(e.target.value), month });
+          />
+        </div>
+        <div className="sm-history-field">
+          <span className="sm-history-label">Year</span>
+          <StyledDropdown
+            label="Statistics year"
+            value={String(year)}
+            className="sm-history-dropdown sm-year-dropdown"
+            menuClassName="sm-history-menu"
+            menuMinWidth={112}
+            menuMaxHeight={340}
+            options={years.map((y) => [String(y), String(y)] as const)}
+            onChange={(value) => {
+              setSelection({ year: Number(value), month });
               if (range === "week") setRange("year");
             }}
-          >
-            {years.map((y) => (
-              <option key={y} value={y}>
-                {y}
-              </option>
-            ))}
-          </select>
-        </label>
+          />
+        </div>
         <button
           type="button"
           className="sm-btn sm-history-reset"
