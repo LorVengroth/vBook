@@ -19,7 +19,7 @@ export default function WorkspaceModals() {
           } else {
             document
               .querySelector<HTMLButtonElement>(
-                ".sm-tasks .sm-card-head .sm-btn.primary",
+                ".sm-routine-add, .sm-tasks .sm-card-head .sm-btn.primary",
               )
               ?.focus({ preventScroll: true });
           }
@@ -124,7 +124,13 @@ export default function WorkspaceModals() {
               disabled={!s.canEdit}
               onClick={() => s.submitDialog()}
             >
-              {complete ? "Complete task" : glass ? "Delete group" : "Confirm"}
+              {complete
+                ? "Complete task"
+                : d.selfManageAction === "delete-routine"
+                  ? "Delete schedule"
+                  : glass
+                    ? "Delete group"
+                    : "Confirm"}
             </button>
           </div>
         </div>
