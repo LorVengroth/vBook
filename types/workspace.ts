@@ -163,6 +163,8 @@ export type RoutineVersion = RoutineDraft & {
 export interface RoutineData {
   versions: RoutineVersion[];
   done: Record<string, string[]>;
+  /** Saved manual and linked focus time, in exact milliseconds per date/activity. */
+  progressMs?: Record<string, Record<string, number>>;
 }
 export interface SelfManageData {
   version: 1;
@@ -177,4 +179,7 @@ export interface FocusSession {
   remainingMs: number;
   startedAt: number | null;
   earnedMs: Record<string, number>;
+  /** Optional device-local binding; omitted for Free Focus and old sessions. */
+  routineId?: string;
+  routineTitle?: string;
 }
