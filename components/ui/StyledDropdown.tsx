@@ -24,7 +24,7 @@ export default function StyledDropdown({
   restoreFocusOnSelect = true,
 }: {
   value: string;
-  options: readonly (readonly [string, string])[];
+  options: readonly (readonly [string, string, string?])[];
   onChange: (value: string) => void;
   label: string;
   id?: string;
@@ -162,7 +162,7 @@ export default function StyledDropdown({
               }
             }}
           >
-            {options.map(([key, text]) => (
+            {options.map(([key, text, subtitle]) => (
               <button
                 key={key}
                 type="button"
@@ -174,7 +174,14 @@ export default function StyledDropdown({
                   close(restoreFocusOnSelect);
                 }}
               >
-                <span>{text}</span>
+                {subtitle ? (
+                  <span className="styled-dropdown-option-copy">
+                    <strong>{text}</strong>
+                    <small>{subtitle}</small>
+                  </span>
+                ) : (
+                  <span>{text}</span>
+                )}
                 {key === value && <NotespaceIcon name="check" />}
               </button>
             ))}
