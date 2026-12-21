@@ -143,20 +143,23 @@ export interface SelfTask {
 export type RoutineKind = "weekdays" | "weekend" | "specific";
 export type RoutineCategory =
   "study" | "project" | "class" | "personal" | "break";
-export interface RoutineDraft {
+// Legacy fixed-time routines keep exactly the same JSON shape.
+// Flexible routines have only durationMinutes, never a fake start/end time.
+export type RoutineTiming =
+  | { start: number; end: number; durationMinutes?: never }
+  | { durationMinutes: number; start?: never; end?: never };
+export type RoutineDraft = {
   title: string;
   kind: RoutineKind;
   days: number[];
-  start: number;
-  end: number;
   category: RoutineCategory;
   note: string;
-}
-export interface RoutineVersion extends RoutineDraft {
+} & RoutineTiming;
+export type RoutineVersion = RoutineDraft & {
   id: string;
   from: string;
   until: string | null;
-}
+};
 export interface RoutineData {
   versions: RoutineVersion[];
   done: Record<string, string[]>;
