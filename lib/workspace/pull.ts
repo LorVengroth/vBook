@@ -82,8 +82,10 @@ export async function fingerprint(
                             v.title,
                             v.kind,
                             [...v.days].sort(),
-                            v.start,
-                            v.end,
+                            // Keep the old fixed-time fingerprint exactly the same.
+                            ...(v.durationMinutes !== undefined
+                              ? ["duration", v.durationMinutes]
+                              : [v.start, v.end]),
                             v.category,
                             v.note,
                             v.from,
