@@ -3,6 +3,7 @@ import type {
   RoutineDraft,
   RoutineKind,
   RoutineVersion,
+  RoutineTiming,
 } from "@/types/workspace";
 
 export const EMPTY_ROUTINE: RoutineData = { versions: [], done: {} };
@@ -38,6 +39,32 @@ export function routineTime(minutes: number) {
     String(minutes % 60).padStart(2, "0")
   );
 }
+// Duration is a manually checked goal, not elapsed Focus Timer time.
+export function routineDuration(minutes: number) {
+  const h = Math.floor(minutes / 60),
+    m = minutes % 60;
+  return (
+    [h ? h + "h" : "", m ? m + "m" : ""].filter(Boolean).join(" ") + " / day"
+  );
+}
+export function routineTimeLabel(v: RoutineTiming) {
+  return v.durationMinutes !== undefined
+    ? routineDuration(v.durationMinutes)
+    : routineTime(v.start) + " – " + routineTime(v.end);
+}
+function validTiming(v: RoutineTiming) {
+  return v.durationMinutes !== undefined
+    ? Number.isInteger(v.durationMinutes) &&
+        v.durationMinutes >= 1 &&
+        v.durationMinutes <= 1440 &&
+        v.start === undefined &&
+        v.end === undefined
+    : Number.isInteger(v.start) &&
+        Number.isInteger(v.end) &&
+        v.start >= 0 &&
+        v.end <= 1440 &&
+        v.end > v.start;
+}
 export function applies(v: RoutineVersion, day: string) {
   return (
     v.from <= day &&
@@ -46,7 +73,7 @@ export function applies(v: RoutineVersion, day: string) {
   );
 }
 const sortTime = (a: RoutineVersion, b: RoutineVersion) =>
-  a.start - b.start || a.title.localeCompare(b.title);
+  (a.start ?? 1441) - (b.start ?? 1441) || a.title.localeCompare(b.title);
 export const routinesOn = (data: RoutineData, day: string) =>
   data.versions.filter((v) => applies(v, day)).sort(sortTime);
 export const activeRoutines = (data: RoutineData) =>
@@ -61,11 +88,7 @@ export function validDraft(d: RoutineDraft) {
     routineDays(d.kind, d.days).every(
       (n) => Number.isInteger(n) && n >= 0 && n <= 6,
     ) &&
-    Number.isInteger(d.start) &&
-    Number.isInteger(d.end) &&
-    d.start >= 0 &&
-    d.end <= 1440 &&
-    d.end > d.start
+    validTiming(d)
   );
 }
 // A change takes effect today, with yesterday and all earlier days preserved.
@@ -87,7 +110,7 @@ export function changeRoutine(
       "This schedule has later completion records. Check your device date.",
     );
   if (draft && !validDraft(draft))
-    throw Error("Enter a title, day and valid time range.");
+    throw Error("Enter a title, day and valid time range or daily duration.");
   if (old) {
     const i = versions.indexOf(old);
     if (old.from === day) versions.splice(i, 1);
@@ -98,8 +121,9 @@ export function changeRoutine(
       title: draft.title.trim(),
       kind: draft.kind,
       days: routineDays(draft.kind, draft.days),
-      start: draft.start,
-      end: draft.end,
+      ...(draft.durationMinutes !== undefined
+        ? { durationMinutes: draft.durationMinutes }
+        : { start: draft.start, end: draft.end }),
       category: draft.category,
       note: draft.note.trim(),
       id: key,
@@ -109,7 +133,9 @@ export function changeRoutine(
   const done = { ...data.done };
   if (
     done[day]?.includes(key) &&
-    !versions.some((v) => v.id === key && applies(v, day))
+    (!versions.some((v) => v.id === key && applies(v, day)) ||
+      // A different flexible goal must be checked again today.
+      (old && draft && old.durationMinutes !== draft.durationMinutes))
   ) {
     const marks = done[day].filter((id) => id !== key);
     if (marks.length) done[day] = marks;
