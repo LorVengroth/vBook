@@ -1,7 +1,7 @@
 "use client";
 import { useMemo, useState, type FormEvent } from "react";
 import { useWorkspace } from "@/hooks/useWorkspace";
-import { Icon } from "@/components/ui/Icon";
+import { Icon, NotespaceIcon } from "@/components/ui/Icon";
 import StyledDropdown from "@/components/ui/StyledDropdown";
 import type {
   RoutineCategory,
@@ -244,6 +244,21 @@ function ScheduleEditor({
         <span>Schedule type</span>
         <StyledDropdown
           label="Schedule type"
+          leadingIcon={
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <rect x="3" y="5" width="18" height="16" rx="3" />
+              <path d="M7 3v4m10-4v4M3 10h18" />
+            </svg>
+          }
           className="sm-group-dropdown"
           menuClassName="sm-history-menu"
           options={KINDS}
@@ -385,6 +400,7 @@ function ScheduleEditor({
         <span>Category</span>
         <StyledDropdown
           label="Activity category"
+          leadingIcon={<NotespaceIcon name="book" />}
           className="sm-group-dropdown"
           menuClassName="sm-history-menu"
           options={CATEGORIES}
