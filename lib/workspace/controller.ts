@@ -12,6 +12,10 @@ import {
   activeRoutines,
   changeRoutine,
   markRoutine,
+  routinesOn,
+  addRoutineProgress,
+  setRoutineProgress,
+  creditRoutineFocus,
 } from "./routine";
 import { isSelfManage } from "./self-manage-schema.cjs";
 import type {
@@ -1591,6 +1595,41 @@ export class WorkspaceController {
       return false;
     }
   }
+  logRoutineTime(
+    key: string,
+    day: string,
+    minutes: number,
+    mode: "add" | "set" = "add",
+  ) {
+    if (!this.canEdit || this.dialog) return false;
+    if (day !== dateKey()) {
+      this.showToast(
+        "A new day has started. Review today's schedule.",
+        "error",
+      );
+      return false;
+    }
+    if (
+      !Number.isInteger(minutes) ||
+      minutes < 0 ||
+      minutes > 1440 ||
+      (mode === "add" && minutes === 0)
+    ) {
+      this.showToast("Enter a valid duration.", "error");
+      return false;
+    }
+    try {
+      const data = this.selfManage.routine ?? EMPTY_ROUTINE;
+      const routine =
+        mode === "set"
+          ? setRoutineProgress(data, day, key, minutes * 60000)
+          : addRoutineProgress(data, day, key, minutes * 60000);
+      return this.updateSelfManage({ ...this.selfManage, routine });
+    } catch (e) {
+      this.showToast(errorMessage(e), "error");
+      return false;
+    }
+  }
   deleteRoutine(key: string) {
     const current = this.selfManage.routine;
     if (!current) return;
@@ -1600,7 +1639,7 @@ export class WorkspaceController {
       "Delete schedule?",
       'Remove "' +
         item.title +
-        '" from today and future days? Any completion mark for today will be removed. Earlier history stays saved.',
+        "\" from today and future days? Today's progress and completion mark will be removed. Earlier history stays saved.",
       () => {
         if (this.selfManage.routine !== current) {
           this.showToast("Schedule changed. Please review it again.", "error");
@@ -1617,10 +1656,20 @@ export class WorkspaceController {
       "delete-routine",
     );
   }
-  startFocus(minutes: number) {
+  startFocus(minutes: number, routineId?: string) {
     if (!this.canEdit || this.focusSession) return;
     try {
-      this.focusSession = startSession(minutes);
+      const item = routineId
+        ? routinesOn(this.selfManage.routine ?? EMPTY_ROUTINE, dateKey()).find(
+            (v) => v.id === routineId,
+          )
+        : undefined;
+      if (routineId && !item)
+        throw Error("This activity is no longer scheduled today.");
+      const session = startSession(minutes);
+      this.focusSession = item
+        ? { ...session, routineId: item.id, routineTitle: item.title }
+        : session;
       this.focusFinished = false;
       this.saveMetadata();
     } catch (e) {
@@ -1656,7 +1705,20 @@ export class WorkspaceController {
     const session = this.focusSession;
     const endedAt = Date.now();
     completed = completed || remainingMs(session, endedAt) === 0;
-    const next = finishSession(this.selfManage, session, endedAt);
+    // Settle elapsed time exactly once, including any paused portions.
+    const settled = pauseSession(session, endedAt);
+    let next = finishSession(this.selfManage, settled, endedAt);
+    if (session.routineId) {
+      const data = this.selfManage.routine;
+      if (data) {
+        const routine = creditRoutineFocus(
+          data,
+          session.routineId,
+          settled.earnedMs,
+        );
+        if (routine !== data) next = { ...next, routine };
+      }
+    }
     if (!isSelfManage(next)) {
       this.showToast("Study totals could not be saved.", "error");
       return;
