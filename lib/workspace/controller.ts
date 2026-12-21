@@ -1,16 +1,24 @@
 import { notifyFocusCompleted } from "./focus-notifications";
 import {
+  dateKey,
   emptySelfManage,
   finishSession,
   pauseSession,
   remainingMs,
   startSession,
 } from "./self-manage";
+import {
+  EMPTY_ROUTINE,
+  activeRoutines,
+  changeRoutine,
+  markRoutine,
+} from "./routine";
 import { isSelfManage } from "./self-manage-schema.cjs";
 import type {
   Block,
   FocusSession,
   SelfManageData,
+  RoutineDraft,
   SelfTask,
   TaskGroup,
   BlockKind,
@@ -782,7 +790,7 @@ export class WorkspaceController {
     title: string,
     description: string,
     confirm: () => void,
-    selfManageAction?: "complete-task" | "delete-group",
+    selfManageAction?: "complete-task" | "delete-group" | "delete-routine",
   ) {
     if (this.canEdit && (!selfManageAction || !this.dialog)) {
       this.dialog = {
@@ -1444,7 +1452,10 @@ export class WorkspaceController {
   private updateSelfManage(next: SelfManageData) {
     if (!this.canEdit) return false;
     if (!isSelfManage(next)) {
-      this.showToast("Invalid task, deadline or statistics.", "error");
+      this.showToast(
+        "Invalid Self Manage data or storage limit reached.",
+        "error",
+      );
       return false;
     }
     this.selfManage = next;
@@ -1541,6 +1552,69 @@ export class WorkspaceController {
         });
       },
       "delete-group",
+    );
+  }
+  saveRoutine(draft: RoutineDraft, editId?: string) {
+    if (!this.canEdit || this.dialog) return false;
+    try {
+      const routine = changeRoutine(
+        this.selfManage.routine ?? EMPTY_ROUTINE,
+        dateKey(),
+        editId ?? id("routine"),
+        draft,
+        !!editId,
+      );
+      return this.updateSelfManage({ ...this.selfManage, routine });
+    } catch (e) {
+      this.showToast(errorMessage(e), "error");
+      return false;
+    }
+  }
+  toggleRoutineDone(key: string, day: string) {
+    if (!this.canEdit || this.dialog) return false;
+    if (day !== dateKey()) {
+      this.showToast(
+        "A new day has started. Please review today's schedule.",
+        "error",
+      );
+      return false;
+    }
+    try {
+      const routine = markRoutine(
+        this.selfManage.routine ?? EMPTY_ROUTINE,
+        day,
+        key,
+      );
+      return this.updateSelfManage({ ...this.selfManage, routine });
+    } catch (e) {
+      this.showToast(errorMessage(e), "error");
+      return false;
+    }
+  }
+  deleteRoutine(key: string) {
+    const current = this.selfManage.routine;
+    if (!current) return;
+    const item = activeRoutines(current).find((v) => v.id === key);
+    if (!item) return;
+    this.confirmation(
+      "Delete schedule?",
+      'Remove "' +
+        item.title +
+        '" from today and future days? Any completion mark for today will be removed. Earlier history stays saved.',
+      () => {
+        if (this.selfManage.routine !== current) {
+          this.showToast("Schedule changed. Please review it again.", "error");
+          return;
+        }
+        try {
+          const routine = changeRoutine(current, dateKey(), key, null, true);
+          if (this.updateSelfManage({ ...this.selfManage, routine }))
+            this.showToast("Schedule removed");
+        } catch (e) {
+          this.showToast(errorMessage(e), "error");
+        }
+      },
+      "delete-routine",
     );
   }
   startFocus(minutes: number) {
