@@ -16,7 +16,7 @@ import {
   activeRoutines,
   routinesOn,
   routineDays,
-  routineTime,
+  routineTimeLabel,
   validDraft,
   routineReport,
   percentage,
@@ -100,6 +100,64 @@ function TimeField({
     </div>
   );
 }
+// Compact glass stepper; editable by keyboard as well as +/-.
+function DurationField({
+  label,
+  value,
+  max,
+  onChange,
+  disabled,
+  padded = false,
+}: {
+  label: string;
+  value: number;
+  max: number;
+  onChange: (value: number) => void;
+  disabled: boolean;
+  padded?: boolean;
+}) {
+  return (
+    <div className="sm-editor-field">
+      <span>{label}</span>
+      <div className="sm-routine-stepper">
+        <button
+          type="button"
+          disabled={disabled || value <= 0}
+          aria-label={"Decrease " + label.toLowerCase()}
+          onClick={() => onChange(Math.max(0, value - 1))}
+        >
+          −
+        </button>
+        <input
+          type="text"
+          inputMode="numeric"
+          aria-label={label}
+          disabled={disabled}
+          value={padded ? pad(value) : String(value)}
+          onChange={(e) => {
+            const raw = e.target.value;
+            if (/^\d{0,3}$/.test(raw)) onChange(Math.min(max, Number(raw)));
+          }}
+          onFocus={(e) => e.target.select()}
+        />
+        <button
+          type="button"
+          disabled={disabled || value >= max}
+          aria-label={"Increase " + label.toLowerCase()}
+          onClick={() => onChange(Math.min(max, value + 1))}
+        >
+          +
+        </button>
+      </div>
+    </div>
+  );
+}
+type EditorDraft = Omit<RoutineDraft, "start" | "end" | "durationMinutes"> & {
+  timeType: "fixed" | "duration";
+  start: number;
+  end: number;
+  durationMinutes: number;
+};
 function ScheduleEditor({
   initial,
   onClose,
@@ -108,14 +166,18 @@ function ScheduleEditor({
   onClose: () => void;
 }) {
   const s = useWorkspace();
-  const [draft, setDraft] = useState<RoutineDraft>(() =>
+  const [draft, setDraft] = useState<EditorDraft>(() =>
     initial
       ? {
           title: initial.title,
           kind: initial.kind,
           days: [...initial.days],
-          start: initial.start,
-          end: initial.end,
+          timeType:
+            initial.durationMinutes !== undefined ? "duration" : "fixed",
+          start: initial.start ?? 480,
+          end: initial.end ?? 540,
+          durationMinutes:
+            initial.durationMinutes ?? initial.end! - initial.start!,
           category: initial.category,
           note: initial.note,
         }
@@ -123,14 +185,29 @@ function ScheduleEditor({
           title: "",
           kind: "weekdays",
           days: [1, 2, 3, 4, 5],
+          timeType: "fixed",
           start: 480,
           end: 540,
+          durationMinutes: 60,
           category: "study",
           note: "",
         },
   );
-  const update = (patch: Partial<RoutineDraft>) =>
+  const update = (patch: Partial<EditorDraft>) =>
     setDraft((v) => ({ ...v, ...patch }));
+  // Only save the active time type. Legacy fixed JSON is unchanged.
+  const value: RoutineDraft = {
+    title: draft.title,
+    kind: draft.kind,
+    days: draft.days,
+    category: draft.category,
+    note: draft.note,
+    ...(draft.timeType === "duration"
+      ? { durationMinutes: draft.durationMinutes }
+      : { start: draft.start, end: draft.end }),
+  };
+  const hours = Math.floor(draft.durationMinutes / 60);
+  const minutes = draft.durationMinutes % 60;
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (
@@ -143,7 +220,7 @@ function ScheduleEditor({
       onClose();
       return;
     }
-    if (validDraft(draft) && s.saveRoutine(draft, initial?.id)) onClose();
+    if (validDraft(value) && s.saveRoutine(value, initial?.id)) onClose();
   };
   return (
     <form className="sm-editor sm-routine-editor" onSubmit={submit}>
@@ -217,25 +294,87 @@ function ScheduleEditor({
           placeholder="e.g. Study Spring Boot"
         />
       </label>
-      <div className="sm-routine-time-grid">
-        <TimeField
-          label="Start time"
-          value={draft.start}
-          onChange={(start) => update({ start })}
-          disabled={!s.canEdit}
-        />
-        <TimeField
-          label="End time"
-          value={draft.end}
-          onChange={(end) => update({ end })}
-          disabled={!s.canEdit}
-          end
-        />
+      <div className="sm-editor-field">
+        <span>Time type</span>
+        <div
+          className="sm-routine-time-type"
+          role="group"
+          aria-label="Time type"
+        >
+          {(
+            [
+              ["fixed", "Fixed time"],
+              ["duration", "Daily duration"],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              type="button"
+              key={key}
+              disabled={!s.canEdit}
+              className={"sm-btn" + (draft.timeType === key ? " primary" : "")}
+              aria-pressed={draft.timeType === key}
+              onClick={() => update({ timeType: key })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
-      {draft.end <= draft.start && (
-        <p className="sm-routine-error" role="status">
-          End time must be after start time.
-        </p>
+      {draft.timeType === "fixed" ? (
+        <>
+          <div className="sm-routine-time-grid">
+            <TimeField
+              label="Start time"
+              value={draft.start}
+              onChange={(start) => update({ start })}
+              disabled={!s.canEdit}
+            />
+            <TimeField
+              label="End time"
+              value={draft.end}
+              onChange={(end) => update({ end })}
+              disabled={!s.canEdit}
+              end
+            />
+          </div>
+          {draft.end <= draft.start && (
+            <p className="sm-routine-error" role="status">
+              End time must be after start time.
+            </p>
+          )}
+        </>
+      ) : (
+        <>
+          <div className="sm-routine-time-grid">
+            <DurationField
+              label="Hours"
+              value={hours}
+              max={24}
+              onChange={(h) =>
+                update({ durationMinutes: h * 60 + (h === 24 ? 0 : minutes) })
+              }
+              disabled={!s.canEdit}
+            />
+            <DurationField
+              label="Minutes"
+              value={minutes}
+              max={59}
+              padded
+              onChange={(m) => update({ durationMinutes: hours * 60 + m })}
+              disabled={!s.canEdit || hours === 24}
+            />
+          </div>
+          {draft.durationMinutes === 0 ? (
+            <p className="sm-routine-error" role="status">
+              Choose at least 1 minute.
+            </p>
+          ) : (
+            <p className="sm-routine-duration-hint">
+              Complete anytime during the day. Mark done when you reach your
+              goal.
+            </p>
+          )}
+        </>
       )}
       <div className="sm-editor-field">
         <span>Category</span>
@@ -262,7 +401,8 @@ function ScheduleEditor({
       </label>
       {initial && (
         <p className="sm-muted">
-          Changes apply from today. Previous days are kept.
+          Changes apply from today. Previous days are kept. Changing the
+          duration goal or time type clears today's completion mark.
         </p>
       )}
       <div className="sm-actions">
@@ -272,7 +412,7 @@ function ScheduleEditor({
         <button
           type="submit"
           className="sm-btn primary"
-          disabled={!s.canEdit || !validDraft(draft)}
+          disabled={!s.canEdit || !validDraft(value)}
         >
           {initial ? "Save changes" : "Create schedule"}
         </button>
@@ -370,15 +510,42 @@ export function SchedulePanel({
                     onChange={() => s.toggleRoutineDone(v.id, today)}
                   />
                 )}
-                <div className="sm-routine-slot">
-                  <strong>{routineTime(v.start)}</strong>
-                  <span>{routineTime(v.end)}</span>
+                <div
+                  className={
+                    "sm-routine-slot" +
+                    (v.durationMinutes !== undefined ? " flexible" : "")
+                  }
+                >
+                  <strong>{routineTimeLabel(v)}</strong>
+                  {v.durationMinutes !== undefined && (
+                    <span>Daily duration</span>
+                  )}
                 </div>
                 <span
-                  className={"sm-routine-category " + v.category}
+                  className={
+                    "sm-routine-category " +
+                    (v.durationMinutes !== undefined ? "duration" : v.category)
+                  }
                   aria-hidden="true"
                 >
-                  {CATEGORY_MARKS[v.category]}
+                  {v.durationMinutes !== undefined ? (
+                    <svg
+                      width="20"
+                      height="20"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <circle cx="12" cy="12" r="9" />
+                      <path d="M12 7v5l3 2" />
+                    </svg>
+                  ) : (
+                    CATEGORY_MARKS[v.category]
+                  )}
                 </span>
                 <div className="sm-routine-title">
                   <strong>{v.title}</strong>
@@ -697,7 +864,7 @@ export function TrackingPanel({ today }: { today: string }) {
                 current.items.map(({ item, done }) => (
                   <div className="sm-routine-detail-row" key={item.id}>
                     <span>
-                      <small>{routineTime(item.start)} · </small>
+                      <small>{routineTimeLabel(item)} · </small>
                       {item.title}
                     </span>
                     <span
