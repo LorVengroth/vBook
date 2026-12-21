@@ -39,7 +39,7 @@ export function routineTime(minutes: number) {
     String(minutes % 60).padStart(2, "0")
   );
 }
-// Duration is a manually checked goal, not elapsed Focus Timer time.
+// A duration goal can be filled by manual logs or linked focus sessions.
 export function routineDuration(minutes: number) {
   const h = Math.floor(minutes / 60),
     m = minutes % 60;
@@ -78,6 +78,136 @@ export const routinesOn = (data: RoutineData, day: string) =>
   data.versions.filter((v) => applies(v, day)).sort(sortTime);
 export const activeRoutines = (data: RoutineData) =>
   data.versions.filter((v) => v.until === null).sort(sortTime);
+export const MAX_ROUTINE_MS = 24 * 60 * 60000;
+export function routineGoalMs(item: RoutineTiming) {
+  return (item.durationMinutes ?? item.end! - item.start!) * 60000;
+}
+export function routineProgressMs(
+  data: RoutineData,
+  day: string,
+  item: RoutineVersion,
+) {
+  const row = data.progressMs?.[day];
+  if (row && Object.hasOwn(row, item.id)) return row[item.id];
+  // A checked legacy duration means the goal was met, not that timer time was measured.
+  return item.durationMinutes !== undefined && data.done[day]?.includes(item.id)
+    ? routineGoalMs(item)
+    : 0;
+}
+export function routineProgress(
+  data: RoutineData,
+  day: string,
+  item: RoutineVersion,
+) {
+  const elapsed = routineProgressMs(data, day, item);
+  const goal = routineGoalMs(item);
+  const remaining = Math.max(0, goal - elapsed);
+  return {
+    elapsed,
+    goal,
+    remaining,
+    rate:
+      remaining === 0 ? 100 : Math.min(99, Math.round((elapsed / goal) * 100)),
+  };
+}
+export function routineElapsed(ms: number, roundUp = false) {
+  if (ms > 0 && ms < 60000 && !roundUp) return "<1m";
+  const n = Math.max(
+    0,
+    roundUp ? Math.ceil(ms / 60000) : Math.floor(ms / 60000),
+  );
+  const h = Math.floor(n / 60),
+    m = n % 60;
+  return [h ? h + "h" : "", m ? m + "m" : ""].filter(Boolean).join(" ") || "0m";
+}
+function writeProgress(
+  data: RoutineData,
+  day: string,
+  key: string,
+  ms: number,
+) {
+  const rows = { ...data.progressMs };
+  const row = { ...rows[day] };
+  if (ms > 0) rows[day] = { ...row, [key]: ms };
+  else {
+    delete row[key];
+    if (Object.keys(row).length) rows[day] = row;
+    else delete rows[day];
+  }
+  return rows;
+}
+function withProgress(
+  data: RoutineData,
+  progressMs: NonNullable<RoutineData["progressMs"]>,
+): RoutineData {
+  const { progressMs: _previous, ...rest } = data;
+  return Object.keys(progressMs).length ? { ...rest, progressMs } : rest;
+}
+function withMark(
+  data: RoutineData,
+  day: string,
+  key: string,
+  checked: boolean,
+) {
+  const done = { ...data.done };
+  const ids = (done[day] ?? []).filter((id) => id !== key);
+  if (checked) ids.push(key);
+  if (ids.length) done[day] = ids;
+  else delete done[day];
+  return { ...data, done };
+}
+export function setRoutineProgress(
+  data: RoutineData,
+  day: string,
+  key: string,
+  ms: number,
+): RoutineData {
+  const item = routinesOn(data, day).find((v) => v.id === key);
+  if (!item) throw Error("This activity is not scheduled on that day.");
+  if (!Number.isSafeInteger(ms) || ms < 0 || ms > MAX_ROUTINE_MS)
+    throw Error("Enter a total between 0 minutes and 24 hours.");
+  let next = withProgress(data, writeProgress(data, day, key, ms));
+  if (item.durationMinutes !== undefined)
+    next = withMark(next, day, key, ms >= routineGoalMs(item));
+  return next;
+}
+export function addRoutineProgress(
+  data: RoutineData,
+  day: string,
+  key: string,
+  ms: number,
+): RoutineData {
+  const item = routinesOn(data, day).find((v) => v.id === key);
+  if (!item) throw Error("This activity is not scheduled on that day.");
+  if (!Number.isSafeInteger(ms) || ms <= 0)
+    throw Error("Enter a positive duration.");
+  return setRoutineProgress(
+    data,
+    day,
+    key,
+    routineProgressMs(data, day, item) + ms,
+  );
+}
+// Credit only the dates on which the chosen routine actually exists. Keep
+// Free Focus and unassigned dates in learning totals only.
+export function creditRoutineFocus(
+  data: RoutineData,
+  key: string,
+  earnedMs: Record<string, number>,
+): RoutineData {
+  let next = data;
+  for (const [day, ms] of Object.entries(earnedMs)) {
+    const item = routinesOn(next, day).find((v) => v.id === key);
+    if (item && Number.isSafeInteger(ms) && ms > 0)
+      next = setRoutineProgress(
+        next,
+        day,
+        key,
+        Math.min(MAX_ROUTINE_MS, routineProgressMs(next, day, item) + ms),
+      );
+  }
+  return next;
+}
 export function validDraft(d: RoutineDraft) {
   return (
     !!d.title.trim() &&
@@ -105,7 +235,12 @@ export function changeRoutine(
     throw Error("Schedule changed. Reopen the schedule and try again.");
   if (old && old.from > day)
     throw Error("Check your device date before editing this schedule.");
-  if (Object.keys(data.done).some((d) => d > day && data.done[d].includes(key)))
+  if (
+    Object.keys(data.done).some((d) => d > day && data.done[d].includes(key)) ||
+    Object.entries(data.progressMs ?? {}).some(
+      ([d, row]) => d > day && Object.hasOwn(row, key),
+    )
+  )
     throw Error(
       "This schedule has later completion records. Check your device date.",
     );
@@ -130,34 +265,42 @@ export function changeRoutine(
       from: day,
       until: null,
     });
-  const done = { ...data.done };
-  if (
-    done[day]?.includes(key) &&
-    (!versions.some((v) => v.id === key && applies(v, day)) ||
-      // A different flexible goal must be checked again today.
-      (old && draft && old.durationMinutes !== draft.durationMinutes))
-  ) {
-    const marks = done[day].filter((id) => id !== key);
-    if (marks.length) done[day] = marks;
-    else delete done[day];
+  let next: RoutineData = { ...data, versions };
+  const current = routinesOn(next, day).find((v) => v.id === key);
+  const oldRow = data.progressMs?.[day];
+  const explicit = oldRow && Object.hasOwn(oldRow, key) ? oldRow[key] : 0;
+  if (!current) {
+    next = withProgress(next, writeProgress(next, day, key, 0));
+    next = withMark(next, day, key, false);
+  } else if (old && old.durationMinutes !== current.durationMinutes) {
+    // Never erase real logged time when a goal is revised. Re-evaluate the
+    // new target; a legacy yes/no check is cleared because no time was logged.
+    if (current.durationMinutes !== undefined)
+      next = withMark(next, day, key, explicit >= routineGoalMs(current));
+    else next = withMark(next, day, key, false);
   }
-  return { versions, done };
+  return next;
 }
 export function markRoutine(
   data: RoutineData,
   day: string,
   key: string,
 ): RoutineData {
-  if (!routinesOn(data, day).some((v) => v.id === key))
-    throw Error("This activity is not scheduled today.");
-  const done = { ...data.done };
-  const marks = done[day] ?? [];
-  const next = marks.includes(key)
-    ? marks.filter((id) => id !== key)
-    : [...marks, key];
-  if (next.length) done[day] = next;
-  else delete done[day];
-  return { ...data, done };
+  const item = routinesOn(data, day).find((v) => v.id === key);
+  if (!item) throw Error("This activity is not scheduled today.");
+  const checked = !!data.done[day]?.includes(key);
+  // Keep legacy yes/no completion behavior for callers. The modern duration
+  // UI uses Add/Edit time instead of a checkbox.
+  if (item.durationMinutes !== undefined)
+    return setRoutineProgress(
+      data,
+      day,
+      key,
+      checked
+        ? 0
+        : Math.max(routineProgressMs(data, day, item), routineGoalMs(item)),
+    );
+  return withMark(data, day, key, !checked);
 }
 export const percentage = (done: number, total: number) =>
   total ? Math.round((done / total) * 100) : 0;
