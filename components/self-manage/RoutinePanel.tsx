@@ -5,6 +5,7 @@ import { Icon } from "@/components/ui/Icon";
 import StyledDropdown from "@/components/ui/StyledDropdown";
 import type {
   RoutineCategory,
+  RoutineData,
   RoutineDraft,
   RoutineKind,
   RoutineVersion,
@@ -17,6 +18,10 @@ import {
   routinesOn,
   routineDays,
   routineTimeLabel,
+  routineProgress,
+  routineElapsed,
+  routineProgressMs,
+  MAX_ROUTINE_MS,
   validDraft,
   routineReport,
   percentage,
@@ -370,8 +375,8 @@ function ScheduleEditor({
             </p>
           ) : (
             <p className="sm-routine-duration-hint">
-              Complete anytime during the day. Mark done when you reach your
-              goal.
+              Complete anytime during the day. Log time manually or use Focus
+              Timer to reach your goal.
             </p>
           )}
         </>
@@ -401,8 +406,9 @@ function ScheduleEditor({
       </label>
       {initial && (
         <p className="sm-muted">
-          Changes apply from today. Previous days are kept. Changing the
-          duration goal or time type clears today's completion mark.
+          Changes apply from today. Previous days and today's logged time are
+          kept if the activity still applies. A new duration goal is
+          recalculated.
         </p>
       )}
       <div className="sm-actions">
@@ -418,6 +424,162 @@ function ScheduleEditor({
         </button>
       </div>
     </form>
+  );
+}
+// Shared progress view for Schedule rows and the selected Focus activity.
+export function ActivityProgress({
+  data,
+  day,
+  item,
+}: {
+  data: RoutineData;
+  day: string;
+  item: RoutineVersion;
+}) {
+  const p = routineProgress(data, day, item);
+  const flexible = item.durationMinutes !== undefined;
+  return (
+    <div className="sm-activity-progress">
+      <strong>
+        {routineElapsed(p.elapsed)}
+        {flexible ? " / " + routineElapsed(p.goal) : " logged"}
+      </strong>
+      {flexible && (
+        <>
+          <div
+            className="sm-activity-track"
+            role="progressbar"
+            aria-label={item.title + " progress"}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={p.rate}
+          >
+            <span style={{ width: p.rate + "%" }} />
+          </div>
+          <span className="sm-activity-percent">{p.rate}%</span>
+          <small className={p.remaining === 0 ? "reached" : ""}>
+            {p.remaining === 0
+              ? "Goal reached"
+              : routineElapsed(p.remaining, true) + " remaining"}
+          </small>
+        </>
+      )}
+    </div>
+  );
+}
+function RoutineLog({
+  data,
+  day,
+  item,
+}: {
+  data: RoutineData;
+  day: string;
+  item: RoutineVersion;
+}) {
+  const s = useWorkspace();
+  const elapsed = routineProgressMs(data, day, item);
+  const [mode, setMode] = useState<"add" | "set" | null>(null);
+  const [minutes, setMinutes] = useState(0);
+  const hours = Math.floor(minutes / 60),
+    remainingMinutes = minutes % 60;
+  const maxAdd = Math.floor((MAX_ROUTINE_MS - elapsed) / 60000);
+  const valid =
+    mode === "set"
+      ? minutes >= 0 && minutes <= 1440
+      : minutes > 0 && minutes <= maxAdd;
+  const open = (m: "add" | "set") => {
+    setMode(m);
+    setMinutes(
+      m === "add" ? Math.min(30, maxAdd) : Math.floor(elapsed / 60000),
+    );
+  };
+  return (
+    <div className="sm-routine-log">
+      <div className="sm-routine-log-head">
+        <ActivityProgress data={data} day={day} item={item} />
+        <div className="sm-actions compact">
+          <button
+            type="button"
+            className="sm-btn sm-log-button"
+            disabled={!s.canEdit || maxAdd <= 0}
+            onClick={() => open("add")}
+            aria-expanded={mode === "add"}
+          >
+            <Icon name="plus" size={14} /> Log time
+          </button>
+          {(elapsed > 0 || mode === "set") && (
+            <button
+              type="button"
+              className="sm-icon-btn"
+              title="Edit total logged time"
+              aria-label={"Edit logged time for " + item.title}
+              disabled={!s.canEdit}
+              onClick={() => open("set")}
+            >
+              <Icon name="rename" size={14} />
+            </button>
+          )}
+        </div>
+      </div>
+      {mode && (
+        <form
+          className="sm-routine-log-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (valid && s.logRoutineTime(item.id, day, minutes, mode))
+              setMode(null);
+          }}
+        >
+          <div className="sm-log-fields">
+            <DurationField
+              label="Hours"
+              value={hours}
+              max={24}
+              onChange={(h) =>
+                setMinutes(h * 60 + (h === 24 ? 0 : remainingMinutes))
+              }
+              disabled={!s.canEdit}
+            />
+            <DurationField
+              label="Minutes"
+              value={remainingMinutes}
+              max={59}
+              padded
+              onChange={(m) => setMinutes(hours * 60 + m)}
+              disabled={!s.canEdit || hours === 24}
+            />
+          </div>
+          <div className="sm-actions compact">
+            <button
+              type="button"
+              className="sm-btn"
+              onClick={() => setMode(null)}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="sm-btn primary"
+              disabled={!s.canEdit || !valid}
+            >
+              {mode === "add" ? "Add time" : "Save total"}
+            </button>
+          </div>
+          {mode === "set" && (
+            <p className="sm-muted sm-log-note">
+              Replace today's logged total. Set 0 to reset.
+            </p>
+          )}
+          {!valid && (
+            <p className="sm-routine-error sm-log-note">
+              {mode === "add"
+                ? "Choose 1 minute or more, within the remaining 24-hour daily limit."
+                : "Choose 0–24 hours."}
+            </p>
+          )}
+        </form>
+      )}
+    </div>
   );
 }
 export function SchedulePanel({
@@ -490,12 +652,20 @@ export function SchedulePanel({
         <div className="sm-routine-rows">
           {rows.map((v) => {
             const checked = filter === "today" && marks.has(v.id);
+            const flexible = v.durationMinutes !== undefined;
+            const elapsed =
+              filter === "today" ? routineProgressMs(data, today, v) : 0;
+            const showLog = filter === "today" && (flexible || elapsed > 0);
             return (
               <div
-                className={"sm-routine-row" + (checked ? " is-done" : "")}
+                className={
+                  "sm-routine-row" +
+                  (checked ? " is-done" : "") +
+                  (showLog ? " sm-with-progress" : "")
+                }
                 key={v.id}
               >
-                {filter === "today" && (
+                {filter === "today" && !flexible && (
                   <input
                     type="checkbox"
                     className="sm-routine-check"
@@ -563,9 +733,11 @@ export function SchedulePanel({
                   {v.note && <p>{v.note}</p>}
                 </div>
                 <div className="sm-actions compact">
-                  {checked && (
+                  {checked ? (
                     <span className="sm-routine-done-label">Done</span>
-                  )}
+                  ) : filter === "today" && flexible && elapsed > 0 ? (
+                    <span className="sm-routine-in-progress">In progress</span>
+                  ) : null}
                   <button
                     type="button"
                     className="sm-icon-btn"
@@ -587,13 +759,21 @@ export function SchedulePanel({
                     <Icon name="trash" size={15} />
                   </button>
                 </div>
+                {showLog && (
+                  <RoutineLog
+                    key={today + ":" + v.id}
+                    data={data}
+                    day={today}
+                    item={v}
+                  />
+                )}
               </div>
             );
           })}
         </div>
         <p className="sm-footnote">
           {filter === "today"
-            ? "Mark an activity when you finish it. Tomorrow starts with fresh checkboxes."
+            ? "Check off fixed-time activities. Daily duration goals complete automatically when enough time is logged."
             : "Recurring schedules repeat each week. Specific days are added to your weekday or weekend plan."}
         </p>
       </section>
@@ -866,6 +1046,18 @@ export function TrackingPanel({ today }: { today: string }) {
                     <span>
                       <small>{routineTimeLabel(item)} · </small>
                       {item.title}
+                      {(item.durationMinutes !== undefined ||
+                        routineProgressMs(data, current.date, item) > 0) && (
+                        <small className="sm-history-elapsed">
+                          {routineElapsed(
+                            routineProgressMs(data, current.date, item),
+                          )}
+                          {item.durationMinutes !== undefined
+                            ? " / " +
+                              routineElapsed(item.durationMinutes * 60000)
+                            : " logged"}
+                        </small>
+                      )}
                     </span>
                     <span
                       className={
