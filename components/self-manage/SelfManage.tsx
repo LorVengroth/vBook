@@ -4,6 +4,7 @@ import { useWorkspace } from "@/hooks/useWorkspace";
 import { Icon } from "@/components/ui/Icon";
 import StyledDropdown from "@/components/ui/StyledDropdown";
 import TaskDatePicker from "./TaskDatePicker";
+import { SchedulePanel, TrackingPanel } from "./RoutinePanel";
 import { calendarDate, deadlineCountdown } from "@/lib/workspace/task-calendar";
 import type { SelfTask, TaskGroup } from "@/types/workspace";
 import {
@@ -881,6 +882,10 @@ function Statistics() {
 }
 export default function SelfManage() {
   const s = useWorkspace();
+  const today = useLocalToday();
+  const [tab, setTab] = useState<"overview" | "schedule" | "tracking">(
+    "overview",
+  );
   return (
     <div className="sm-dashboard">
       <div className="sm-dashboard-head">
@@ -899,11 +904,41 @@ export default function SelfManage() {
           <Icon name="left" size={15} /> Back to Notes
         </button>
       </div>
-      <div className="sm-main-grid">
-        <Tasks />
-        <FocusTimer />
-      </div>
-      <Statistics />
+      <nav className="sm-routine-tabs" aria-label="Self Manage navigation">
+        {(
+          [
+            ["overview", "Overview"],
+            ["schedule", "Schedule"],
+            ["tracking", "Tracking"],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            className={tab === key ? "active" : ""}
+            aria-pressed={tab === key}
+            onClick={() => setTab(key)}
+          >
+            <span aria-hidden="true">
+              {key === "overview" ? "▦" : key === "schedule" ? "▤" : "▥"}
+            </span>
+            {label}
+          </button>
+        ))}
+      </nav>
+      {tab === "overview" && (
+        <>
+          <div className="sm-main-grid">
+            <Tasks />
+            <FocusTimer />
+          </div>
+          <Statistics />
+        </>
+      )}
+      {tab === "schedule" && (
+        <SchedulePanel today={today} onTracking={() => setTab("tracking")} />
+      )}
+      {tab === "tracking" && <TrackingPanel today={today} />}
     </div>
   );
 }
