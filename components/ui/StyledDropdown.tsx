@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import { NotespaceIcon } from "./Icon";
@@ -22,6 +23,7 @@ export default function StyledDropdown({
   menuMaxHeight = 376,
   disabled = false,
   restoreFocusOnSelect = true,
+  leadingIcon,
 }: {
   value: string;
   options: readonly (readonly [string, string, string?])[];
@@ -34,6 +36,8 @@ export default function StyledDropdown({
   menuMaxHeight?: number;
   disabled?: boolean;
   restoreFocusOnSelect?: boolean;
+  /** Optional decorative icon for a visibly labeled trigger. */
+  leadingIcon?: ReactNode;
 }) {
   const uid = useId(),
     menuId = uid + "-menu";
@@ -121,7 +125,12 @@ export default function StyledDropdown({
           }
         }}
       >
-        <span>{selected?.[1] || value}</span>
+        {leadingIcon && (
+          <span className="styled-dropdown-leading-icon" aria-hidden="true">
+            {leadingIcon}
+          </span>
+        )}
+        <span className="styled-dropdown-value">{selected?.[1] || value}</span>
         <NotespaceIcon name="down" />
       </button>
       {open &&
