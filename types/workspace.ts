@@ -124,7 +124,7 @@ export type Dialog =
       title: string;
       description: string;
       confirm: () => void;
-      selfManageAction?: "complete-task" | "delete-group";
+      selfManageAction?: "complete-task" | "delete-group" | "delete-routine";
     };
 
 // Global Self Manage data is part of the revisioned workspace JSON.
@@ -140,11 +140,33 @@ export interface SelfTask {
   groupId: string | null;
   deadline: string | null;
 }
+export type RoutineKind = "weekdays" | "weekend" | "specific";
+export type RoutineCategory =
+  "study" | "project" | "class" | "personal" | "break";
+export interface RoutineDraft {
+  title: string;
+  kind: RoutineKind;
+  days: number[];
+  start: number;
+  end: number;
+  category: RoutineCategory;
+  note: string;
+}
+export interface RoutineVersion extends RoutineDraft {
+  id: string;
+  from: string;
+  until: string | null;
+}
+export interface RoutineData {
+  versions: RoutineVersion[];
+  done: Record<string, string[]>;
+}
 export interface SelfManageData {
   version: 1;
   groups: TaskGroup[];
   tasks: SelfTask[];
   dailyMs: Record<string, number>;
+  routine?: RoutineData;
 }
 // Device-local only, saved atomically with daily totals. Never published.
 export interface FocusSession {
