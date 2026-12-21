@@ -4,7 +4,14 @@ import { useWorkspace } from "@/hooks/useWorkspace";
 import { Icon } from "@/components/ui/Icon";
 import StyledDropdown from "@/components/ui/StyledDropdown";
 import TaskDatePicker from "./TaskDatePicker";
-import { SchedulePanel, TrackingPanel } from "./RoutinePanel";
+import { SchedulePanel, TrackingPanel, ActivityProgress } from "./RoutinePanel";
+import {
+  EMPTY_ROUTINE,
+  routinesOn,
+  routineProgress,
+  routineElapsed,
+  routineTimeLabel,
+} from "@/lib/workspace/routine";
 import { calendarDate, deadlineCountdown } from "@/lib/workspace/task-calendar";
 import type { SelfTask, TaskGroup } from "@/types/workspace";
 import {
@@ -519,11 +526,42 @@ function DesktopAlerts() {
     </div>
   );
 }
-function FocusTimer() {
+function FocusTimer({ today }: { today: string }) {
   const s = useWorkspace();
   const [minutes, setMinutes] = useState(30);
   const [custom, setCustom] = useState(false);
+  const [chosen, setChosen] = useState("");
   const session = s.focusSession;
+  const routine = s.selfManage.routine ?? EMPTY_ROUTINE;
+  const activities = routinesOn(routine, today);
+  const selectedId = session
+    ? (session.routineId ?? "")
+    : activities.some((v) => v.id === chosen)
+      ? chosen
+      : "";
+  const activity = activities.find((v) => v.id === selectedId);
+  const options: (readonly [string, string, string?])[] = [
+    ["", "Free Focus", "No scheduled activity"],
+    ...activities.map((v) => {
+      const done = routine.done[today]?.includes(v.id);
+      const p = routineProgress(routine, today, v);
+      return [
+        v.id,
+        v.title,
+        v.durationMinutes !== undefined
+          ? p.remaining === 0
+            ? "Goal reached"
+            : routineElapsed(p.remaining, true) + " remaining"
+          : (done ? "Done · " : "") + routineTimeLabel(v),
+      ] as const;
+    }),
+  ];
+  if (session?.routineId && !activity)
+    options.push([
+      session.routineId,
+      session.routineTitle ?? "Scheduled activity",
+      "Not scheduled today",
+    ]);
   const now = useClock(!!session && session.startedAt !== null);
   const total = session?.durationMs ?? Math.max(0, minutes * 60000);
   const left = session ? remainingMs(session, now) : total;
@@ -535,6 +573,28 @@ function FocusTimer() {
         <h2>
           <span className="sm-heading-icon">◷</span> Focus Timer
         </h2>
+      </div>
+      <div className="sm-focus-activity">
+        <span className="sm-focus-activity-label">Focus on activity</span>
+        <StyledDropdown
+          label="Focus on activity"
+          value={selectedId}
+          options={options}
+          onChange={setChosen}
+          disabled={!!session || !s.canEdit}
+          className="sm-focus-activity-dropdown"
+          menuClassName="sm-history-menu sm-focus-activity-menu"
+          menuMinWidth={215}
+          menuMaxHeight={332}
+        />
+        {activity && (
+          <ActivityProgress data={routine} day={today} item={activity} />
+        )}
+        {session?.routineId && !activity && (
+          <small className="sm-muted">
+            Not scheduled today; only eligible days receive activity credit.
+          </small>
+        )}
       </div>
       <div className="sm-presets" aria-label="Focus duration">
         {[10, 20, 30, 60].map((m) => (
@@ -640,11 +700,16 @@ function FocusTimer() {
             minutes > 720 ||
             !Number.isInteger(minutes)
           }
-          onClick={() => s.startFocus(minutes)}
+          onClick={() => s.startFocus(minutes, selectedId || undefined)}
         >
           ▷ Start Focus
         </button>
       )}
+      <p className="sm-muted sm-focus-credit">
+        {selectedId
+          ? "Saved focus time counts toward this activity."
+          : "Free Focus · saved to Learning Statistics only."}
+      </p>
       <p className="sm-muted">
         {session ? session.durationMs / 60000 : minutes}-minute session
       </p>
@@ -930,7 +995,7 @@ export default function SelfManage() {
         <>
           <div className="sm-main-grid">
             <Tasks />
-            <FocusTimer />
+            <FocusTimer today={today} />
           </div>
           <Statistics />
         </>
