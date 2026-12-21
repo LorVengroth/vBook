@@ -39,7 +39,9 @@ export async function fingerprint(
   const routine = selfManage?.routine;
   const hasRoutine =
     !!routine &&
-    (routine.versions.length > 0 || Object.keys(routine.done).length > 0);
+    (routine.versions.length > 0 ||
+      Object.keys(routine.done).length > 0 ||
+      Object.keys(routine.progressMs ?? {}).length > 0);
   const hasData =
     selfManage &&
     (selfManage.tasks.length ||
@@ -94,6 +96,20 @@ export async function fingerprint(
                         done: Object.entries(routine.done)
                           .sort(([a], [b]) => a.localeCompare(b))
                           .map(([day, ids]) => [day, [...ids].sort()]),
+                        ...(Object.keys(routine.progressMs ?? {}).length
+                          ? {
+                              progressMs: Object.entries(
+                                routine.progressMs ?? {},
+                              )
+                                .sort(([a], [b]) => a.localeCompare(b))
+                                .map(([day, row]) => [
+                                  day,
+                                  Object.entries(row).sort(([a], [b]) =>
+                                    a.localeCompare(b),
+                                  ),
+                                ]),
+                            }
+                          : {}),
                       },
                     }
                   : {}),
