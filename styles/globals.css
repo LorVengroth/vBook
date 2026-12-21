@@ -3495,4 +3495,44 @@
   .sm-routine-slot strong {font-size:11px}
   .sm-routine-time-type .sm-btn {font-size:12px}
 }
+/* vBook Self Manage — partial activity progress and linked focus */
+.sm-routine-row.sm-with-progress {flex-wrap:wrap;row-gap:11px}
+.sm-routine-log {flex:1 0 100%;min-width:0;display:grid;gap:10px}
+.sm-routine-log-head {display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:1px 0}
+.sm-routine-log-head>.sm-activity-progress {flex:1;min-width:160px}
+.sm-activity-progress {display:flex;align-items:center;gap:9px;flex-wrap:wrap;min-width:0;font-variant-numeric:tabular-nums;color:var(--text-secondary);font-size:12px}
+.sm-activity-progress strong {font-weight:650;color:#e2e8f0;font-size:13px;white-space:nowrap}
+.sm-activity-track {height:9px;min-width:64px;flex:1;background:rgba(148,163,184,.17);border:1px solid rgba(148,163,184,.10);border-radius:999px;overflow:hidden}
+.sm-activity-track>span {display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#10b981,#5ee9bc);transition:width .2s ease}
+.sm-activity-percent {font-weight:650;color:#6ee7b7;white-space:nowrap}
+.sm-activity-progress small {font-size:11px;white-space:nowrap;color:var(--text-secondary)}
+.sm-activity-progress .reached {color:#6ee7b7}
+.sm-routine-in-progress {font-size:11px;white-space:nowrap;color:#fcd34d;background:rgba(245,158,11,.11);border:1px solid rgba(245,158,11,.21);border-radius:999px;padding:4px 8px}
+.sm-log-button {border-color:rgba(125,211,252,.45);color:#bae6fd;background:rgba(56,189,248,.06);font-size:11px;padding:6px 9px}
+.sm-routine-log-form {display:flex;align-items:end;gap:10px;flex-wrap:wrap;padding:12px;border:1px solid rgba(148,163,184,.23);border-radius:10px;background:rgba(30,41,59,.55)}
+.sm-log-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;flex:1 1 200px;min-width:0}
+.sm-routine-log-form .sm-actions {margin-left:auto}
+.sm-routine-log-form .sm-log-note {flex:1 0 100%;margin:0;font-size:11px;line-height:1.5}
+.sm-routine-log-form .sm-routine-stepper input {width:100%;min-width:0;padding:5px 0;text-align:center;border:0;background:transparent;color:#e2e8f0;font-size:14px;font-weight:650;font-variant-numeric:tabular-nums}
+.sm-routine-log-form .sm-routine-stepper input:focus-visible {outline:2px solid #a5b4fc;outline-offset:1px}
+.sm-history-elapsed {display:block;color:#6ee7b7;padding-top:4px;font-variant-numeric:tabular-nums}
+.sm-focus-activity {display:grid;gap:10px;width:100%;padding:12px;margin:0 0 16px;border:1px solid rgba(148,163,184,.17);border-radius:12px;background:rgba(15,23,42,.30);min-width:0;text-align:left}
+.sm-focus-activity-label {color:var(--text-secondary);font-size:12px;font-weight:500}
+.sm-focus-activity-dropdown.styled-dropdown-trigger {width:100%;min-width:0;min-height:39px;border:1px solid rgba(148,163,184,.32);border-radius:9px;background:rgba(30,41,59,.62);color:#e2e8f0;gap:8px;padding:10px 12px;text-align:left;font-size:13px}
+.sm-focus-activity-dropdown.styled-dropdown-trigger>span {flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sm-focus-activity-dropdown.styled-dropdown-trigger>svg {color:#a5b4fc;flex:none}
+.sm-focus-activity-dropdown[aria-expanded="true"],.sm-focus-activity-dropdown:hover:not(:disabled) {border-color:#818cf8;background:rgba(49,46,81,.65)}
+.sm-focus-activity-dropdown:focus-visible {outline:2px solid #a5b4fc;outline-offset:2px}
+.sm-focus-activity-dropdown:disabled {opacity:.78;cursor:not-allowed}
+.styled-dropdown-menu.sm-focus-activity-menu {border-radius:12px;padding:6px}
+.styled-dropdown-menu.sm-focus-activity-menu button {min-height:48px;align-items:center;padding:8px 12px;gap:10px}
+.styled-dropdown-option-copy {display:grid;gap:4px;min-width:0;flex:1;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.styled-dropdown-option-copy strong {font-weight:600;font-size:13px;line-height:1.35}
+.styled-dropdown-option-copy small {color:#aab8ce;font-weight:400;font-size:11px}
+.sm-focus-credit {text-align:center;font-size:12px;margin:4px 0}
+@media(max-width:480px) {
+  .sm-routine-log-head>.sm-activity-progress {flex:1 0 100%}
+  .sm-routine-log-form .sm-actions {width:100%;justify-content:flex-end}
+  .sm-routine-in-progress {font-size:10px;padding:3px 5px}
+}
 
