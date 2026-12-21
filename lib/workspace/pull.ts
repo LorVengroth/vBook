@@ -36,11 +36,16 @@ export async function fingerprint(
     nodes(n.treeData),
   ]);
   // Preserve the old fingerprint for an empty dashboard (compatible migration).
+  const routine = selfManage?.routine;
+  const hasRoutine =
+    !!routine &&
+    (routine.versions.length > 0 || Object.keys(routine.done).length > 0);
   const hasData =
     selfManage &&
     (selfManage.tasks.length ||
       selfManage.groups.length ||
-      Object.keys(selfManage.dailyMs).length);
+      Object.keys(selfManage.dailyMs).length ||
+      hasRoutine);
   return gitSHA(
     new TextEncoder().encode(
       JSON.stringify(
@@ -63,6 +68,33 @@ export async function fingerprint(
                 dailyMs: Object.entries(selfManage.dailyMs).sort(([a], [b]) =>
                   a.localeCompare(b),
                 ),
+                ...(hasRoutine && routine
+                  ? {
+                      routine: {
+                        versions: [...routine.versions]
+                          .sort(
+                            (a, b) =>
+                              a.id.localeCompare(b.id) ||
+                              a.from.localeCompare(b.from),
+                          )
+                          .map((v) => [
+                            v.id,
+                            v.title,
+                            v.kind,
+                            [...v.days].sort(),
+                            v.start,
+                            v.end,
+                            v.category,
+                            v.note,
+                            v.from,
+                            v.until,
+                          ]),
+                        done: Object.entries(routine.done)
+                          .sort(([a], [b]) => a.localeCompare(b))
+                          .map(([day, ids]) => [day, [...ids].sort()]),
+                      },
+                    }
+                  : {}),
               },
             ]
           : structure,
