@@ -1,6 +1,7 @@
 export interface GitHubConfig {
   token: string;
   password: string;
+  problemTreeKey?: string;
   owner: string;
   repo: string;
   branch: string;
