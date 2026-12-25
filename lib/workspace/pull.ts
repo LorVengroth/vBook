@@ -48,7 +48,8 @@ export async function fingerprint(
       selfManage.groups.length ||
       Object.keys(selfManage.dailyMs).length ||
       hasRoutine ||
-      selfManage.problemTree);
+      selfManage.problemTree ||
+      selfManage.improvement !== undefined);
   return gitSHA(
     new TextEncoder().encode(
       JSON.stringify(
@@ -65,6 +66,27 @@ export async function fingerprint(
                         selfManage.problemTree.iv,
                         selfManage.problemTree.ciphertext,
                       ],
+                    }
+                  : {}),
+                ...(selfManage.improvement !== undefined
+                  ? {
+                      improvement: {
+                        notes: selfManage.improvement.notes.map((n) => [
+                          n.id,
+                          n.title,
+                          n.description,
+                          n.category,
+                          n.period.kind === "custom"
+                            ? ["custom", n.period.start, n.period.end]
+                            : n.period.kind === "month"
+                              ? ["month", n.period.year, n.period.month]
+                              : ["year", n.period.year],
+                        ]),
+                        quotes: selfManage.improvement.quotes.map((q) => [
+                          q.id,
+                          q.text,
+                        ]),
+                      },
                     }
                   : {}),
                 groups: selfManage.groups.map((g) => [
