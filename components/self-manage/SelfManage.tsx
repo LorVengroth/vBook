@@ -4,6 +4,7 @@ import { useWorkspace } from "@/hooks/useWorkspace";
 import { Icon } from "@/components/ui/Icon";
 import StyledDropdown from "@/components/ui/StyledDropdown";
 import TaskDatePicker from "./TaskDatePicker";
+import ProblemTree from "./ProblemTree";
 import { SchedulePanel, TrackingPanel, ActivityProgress } from "./RoutinePanel";
 import {
   EMPTY_ROUTINE,
@@ -948,9 +949,9 @@ function Statistics() {
 export default function SelfManage() {
   const s = useWorkspace();
   const today = useLocalToday();
-  const [tab, setTab] = useState<"overview" | "schedule" | "tracking">(
-    "overview",
-  );
+  const [tab, setTab] = useState<
+    "overview" | "schedule" | "tracking" | "problems"
+  >("overview");
   return (
     <div className="sm-dashboard">
       <div className="sm-dashboard-head">
@@ -975,6 +976,7 @@ export default function SelfManage() {
             ["overview", "Overview"],
             ["schedule", "Schedule"],
             ["tracking", "Tracking"],
+            ["problems", "Problem Tree"],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -985,7 +987,15 @@ export default function SelfManage() {
             onClick={() => setTab(key)}
           >
             <span aria-hidden="true">
-              {key === "overview" ? "▦" : key === "schedule" ? "▤" : "▥"}
+              {key === "overview" ? (
+                "▦"
+              ) : key === "schedule" ? (
+                "▤"
+              ) : key === "tracking" ? (
+                "▥"
+              ) : (
+                <Icon name="lock" size={15} />
+              )}
             </span>
             {label}
           </button>
@@ -1004,6 +1014,7 @@ export default function SelfManage() {
         <SchedulePanel today={today} onTracking={() => setTab("tracking")} />
       )}
       {tab === "tracking" && <TrackingPanel today={today} />}
+      {tab === "problems" && <ProblemTree onBack={() => setTab("overview")} />}
     </div>
   );
 }
