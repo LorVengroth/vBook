@@ -23,6 +23,7 @@ import type {
   FocusSession,
   SelfManageData,
   ProblemTreeEnvelope,
+  ImprovementData,
   RoutineDraft,
   SelfTask,
   TaskGroup,
@@ -631,7 +632,7 @@ export class WorkspaceController {
           throw Error("Invalid Self Manage backup.");
         this.confirmation(
           "Import Self Manage JSON?",
-          "Replace Self Manage data? If this backup contains an encrypted Problem Tree it will replace the current one. Older backups without it preserve the current Problem Tree. Notes and active timer stay unchanged.",
+          "Replace Self Manage data? If this backup contains an encrypted Problem Tree it will replace the current one. Older backups without it preserve the current Problem Tree. Improvement and My Quotes are replaced only if present in the backup. Notes and active timer stay unchanged.",
           () => {
             if (this.updateSelfManage(structuredClone(parsed.data))) {
               this.openSelfManage();
@@ -1462,6 +1463,12 @@ export class WorkspaceController {
       this.selfManage.problemTree !== undefined
     )
       next = { ...next, problemTree: this.selfManage.problemTree };
+    // Older backup formats without Improvement must not erase new notes.
+    if (
+      next.improvement === undefined &&
+      this.selfManage.improvement !== undefined
+    )
+      next = { ...next, improvement: this.selfManage.improvement };
     if (!isSelfManage(next)) {
       this.showToast(
         "Invalid Self Manage data or storage limit reached.",
@@ -1486,6 +1493,14 @@ export class WorkspaceController {
     )
       return false;
     return this.updateSelfManage({ ...this.selfManage, problemTree: next });
+  }
+  /** Optimistic local edit: never overwrite newer Improvement data after Pull/Import. */
+  saveImprovement(
+    next: ImprovementData,
+    expected: ImprovementData | undefined,
+  ) {
+    if (!this.canEdit || this.selfManage.improvement !== expected) return false;
+    return this.updateSelfManage({ ...this.selfManage, improvement: next });
   }
   saveTask(value: Omit<SelfTask, "id">, editId?: string) {
     if (editId && !this.selfManage.tasks.some((t) => t.id === editId)) {
@@ -1775,7 +1790,7 @@ export class WorkspaceController {
       if (!this.canEdit || !backup?.selfManage) return;
       this.confirmation(
         "Restore Self Manage?",
-        "Replace Self Manage data with this backup? The encrypted Problem Tree is also restored if present; an older backup without it preserves the current one. Notes and active timer stay unchanged.",
+        "Replace Self Manage data with this backup? The encrypted Problem Tree is also restored if present; an older backup without it preserves the current one. Improvement and My Quotes are replaced only if present in the backup. Notes and active timer stay unchanged.",
         () => {
           if (this.updateSelfManage(structuredClone(backup.selfManage!))) {
             this.openSelfManage();
