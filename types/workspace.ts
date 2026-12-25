@@ -166,12 +166,20 @@ export interface RoutineData {
   /** Saved manual and linked focus time, in exact milliseconds per date/activity. */
   progressMs?: Record<string, Record<string, number>>;
 }
+/** Encrypted-only payload. Plaintext is never part of Workspace JSON. */
+export interface ProblemTreeEnvelope {
+  version: 1;
+  algorithm: "AES-GCM";
+  iv: string;
+  ciphertext: string;
+}
 export interface SelfManageData {
   version: 1;
   groups: TaskGroup[];
   tasks: SelfTask[];
   dailyMs: Record<string, number>;
   routine?: RoutineData;
+  problemTree?: ProblemTreeEnvelope;
 }
 // Device-local only, saved atomically with daily totals. Never published.
 export interface FocusSession {
