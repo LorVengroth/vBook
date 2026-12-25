@@ -173,6 +173,33 @@ export interface ProblemTreeEnvelope {
   iv: string;
   ciphertext: string;
 }
+export type ImprovementCategory =
+  | "personal"
+  | "learning"
+  | "career"
+  | "health"
+  | "finance"
+  | "family"
+  | "other";
+export type ImprovementPeriod =
+  | { kind: "year"; year: number }
+  | { kind: "month"; year: number; month: number }
+  | { kind: "custom"; start: string; end: string };
+export interface ImprovementNote {
+  id: string;
+  title: string;
+  description: string;
+  category: ImprovementCategory;
+  period: ImprovementPeriod;
+}
+export interface PersonalQuote {
+  id: string;
+  text: string;
+}
+export interface ImprovementData {
+  notes: ImprovementNote[];
+  quotes: PersonalQuote[];
+}
 export interface SelfManageData {
   version: 1;
   groups: TaskGroup[];
@@ -180,6 +207,8 @@ export interface SelfManageData {
   dailyMs: Record<string, number>;
   routine?: RoutineData;
   problemTree?: ProblemTreeEnvelope;
+  /** Optional plain-text reflections and quotes. Not part of the encrypted vault. */
+  improvement?: ImprovementData;
 }
 // Device-local only, saved atomically with daily totals. Never published.
 export interface FocusSession {
