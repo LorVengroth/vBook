@@ -4988,4 +4988,54 @@
 }
 .imp-custom-dates .sm-date-trigger svg{color:#b7b0f7;flex-shrink:0}
 .imp-custom-dates .sm-date-trigger:hover:not(:disabled),.imp-custom-dates .sm-date-trigger[aria-expanded="true"]{border-color:#aba1f6}
+/* Compact Improvement Cards */
+.imp-note {
+  padding: 8px 11px;
+  gap: 7px;
+}
 
+.imp-note-open {
+  align-items: center;
+  gap: 10px;
+}
+
+.imp-note-content {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 9px;
+}
+
+.imp-note-title {
+  order: 0;
+  max-width: 100%;
+}
+
+.imp-note-meta {
+  order: 1;
+}
+
+.imp-note-description {
+  order: 2;
+  flex: 0 0 100%;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  -webkit-line-clamp: 1;
+}
+
+.imp-note-arrow {
+  display: none;
+}
+
+.imp-note-open > .imp-category-icon {
+  width: 32px;
+  height: 32px;
+}
+
+.imp-note .imp-edit {
+  align-self: center;
+  margin-top: 0;
+  width: 31px;
+  height: 31px;
+}
