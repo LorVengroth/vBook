@@ -200,6 +200,32 @@ export interface ImprovementData {
   notes: ImprovementNote[];
   quotes: PersonalQuote[];
 }
+export type GoalHorizon = "short" | "mid" | "long";
+export type GoalCategory =
+  | "education"
+  | "career"
+  | "personal"
+  | "health"
+  | "finance"
+  | "family"
+  | "other";
+/** No fabricated day for a year/month-only target. */
+export type GoalTarget =
+  | { kind: "year"; year: number }
+  | { kind: "month"; year: number; month: number }
+  | { kind: "date"; date: string }
+  | null;
+export interface LifeGoal {
+  id: string;
+  title: string;
+  description: string;
+  horizon: GoalHorizon;
+  category: GoalCategory;
+  target: GoalTarget;
+}
+export interface LifeGoalsData {
+  goals: LifeGoal[];
+}
 export interface SelfManageData {
   version: 1;
   groups: TaskGroup[];
@@ -209,6 +235,8 @@ export interface SelfManageData {
   problemTree?: ProblemTreeEnvelope;
   /** Optional plain-text reflections and quotes. Not part of the encrypted vault. */
   improvement?: ImprovementData;
+  /** Optional plain-text Life Goals; not part of the encrypted vault. */
+  lifeGoals?: LifeGoalsData;
 }
 // Device-local only, saved atomically with daily totals. Never published.
 export interface FocusSession {
