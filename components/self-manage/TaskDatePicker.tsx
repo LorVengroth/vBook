@@ -20,10 +20,12 @@ export default function TaskDatePicker({
   value,
   onChange,
   disabled = false,
+  label = "Deadline",
 }: {
   value: string;
   onChange: (date: string) => void;
   disabled?: boolean;
+  label?: string;
 }) {
   const today = dateKey();
   const [open, setOpen] = useState(false);
@@ -118,7 +120,7 @@ export default function TaskDatePicker({
         }
       }}
     >
-      <span id={id + "-label"}>Deadline</span>
+      <span id={id + "-label"}>{label}</span>
       <button
         type="button"
         ref={trigger}
@@ -126,7 +128,7 @@ export default function TaskDatePicker({
         disabled={disabled}
         aria-expanded={open}
         aria-controls={open ? id + "-calendar" : undefined}
-        aria-label={"Deadline: " + (value ? dateLabel(value) : "Choose a date")}
+        aria-label={label + ": " + (value ? dateLabel(value) : "Choose a date")}
         onClick={() => {
           if (open) {
             close();
@@ -153,9 +155,7 @@ export default function TaskDatePicker({
           <path d="M16 3v4M8 3v4M3 10h18" />
         </svg>
       </button>
-      {!value && (
-        <span className="sm-muted">Choose a deadline before saving.</span>
-      )}
+      {!value && <span className="sm-muted">Choose a date before saving.</span>}
       {open && (
         <div
           className="sm-calendar"
