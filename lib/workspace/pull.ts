@@ -47,7 +47,8 @@ export async function fingerprint(
     (selfManage.tasks.length ||
       selfManage.groups.length ||
       Object.keys(selfManage.dailyMs).length ||
-      hasRoutine);
+      hasRoutine ||
+      selfManage.problemTree);
   return gitSHA(
     new TextEncoder().encode(
       JSON.stringify(
@@ -56,6 +57,16 @@ export async function fingerprint(
               structure,
               {
                 version: 1,
+                ...(selfManage.problemTree
+                  ? {
+                      problemTree: [
+                        selfManage.problemTree.version,
+                        selfManage.problemTree.algorithm,
+                        selfManage.problemTree.iv,
+                        selfManage.problemTree.ciphertext,
+                      ],
+                    }
+                  : {}),
                 groups: selfManage.groups.map((g) => [
                   g.id,
                   g.title,
