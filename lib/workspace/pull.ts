@@ -49,7 +49,8 @@ export async function fingerprint(
       Object.keys(selfManage.dailyMs).length ||
       hasRoutine ||
       selfManage.problemTree ||
-      selfManage.improvement !== undefined);
+      selfManage.improvement !== undefined ||
+      selfManage.lifeGoals !== undefined);
   return gitSHA(
     new TextEncoder().encode(
       JSON.stringify(
@@ -87,6 +88,24 @@ export async function fingerprint(
                           q.text,
                         ]),
                       },
+                    }
+                  : {}),
+                ...(selfManage.lifeGoals !== undefined
+                  ? {
+                      lifeGoals: selfManage.lifeGoals.goals.map((g) => [
+                        g.id,
+                        g.title,
+                        g.description,
+                        g.horizon,
+                        g.category,
+                        g.target === null
+                          ? null
+                          : g.target.kind === "date"
+                            ? ["date", g.target.date]
+                            : g.target.kind === "month"
+                              ? ["month", g.target.year, g.target.month]
+                              : ["year", g.target.year],
+                      ]),
                     }
                   : {}),
                 groups: selfManage.groups.map((g) => [
