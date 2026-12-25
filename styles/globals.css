@@ -4707,4 +4707,131 @@
   .pt-layout-v3 .pt-minimap { width: 80px; }
   .pt-layout-v3 .pt-canvas-controls { flex-wrap: wrap; }
 }
+/* vBook — compact two-level Problem Tree (append after the previous canvas CSS).
+   Category / main / leaf widths increase deliberately. No changes to other pages. */
+.pt-compact-v4 .pt-canvas-stage .pt-diagram {
+  --pt-column: 356px;
+  --pt-category-width: 188px;
+  --pt-main-width: 248px;
+  --pt-leaf-width: 282px;
+  --pt-column-pad: 10px;
+  --pt-category-axis: 104px; /* padding + half of category width */
+  --pt-root-shift: 74px; /* half of column width minus category axis */
+  padding: 10px 12px 22px;
+}
+.pt-compact-v4 .pt-canvas-stage .pt-root {
+  min-width: 166px;
+  min-height: 42px;
+  padding: 8px 16px;
+  border-radius: 10px;
+  gap: 8px;
+  font-size: 17px;
+  background: linear-gradient(145deg,rgba(104,83,190,.48),rgba(49,42,108,.78));
+}
+.pt-compact-v4 .pt-canvas-stage .pt-root:has(+ .pt-categories) {
+  /* Center root above the first/last category axes, not the longer leaf extents. */
+  margin-right: calc(2 * var(--pt-root-shift));
+}
+.pt-compact-v4 .pt-canvas-stage .pt-categories { padding-top: 36px; gap: 0; }
+.pt-compact-v4 .pt-canvas-stage .pt-categories::before {
+  left: calc(50% - var(--pt-root-shift));
+  top: 0; height: 18px;
+  border-left: 1.5px solid rgba(167,151,241,.76);
+}
+.pt-compact-v4 .pt-canvas-stage .pt-category-branch {
+  flex: 0 0 var(--pt-column);
+  width: var(--pt-column); min-width: var(--pt-column);
+  box-sizing: border-box;
+  padding: 0 var(--pt-column-pad);
+}
+.pt-compact-v4 .pt-canvas-stage .pt-category-branch::before {
+  top: -18px;
+  border-top: 1.5px solid rgba(167,151,241,.76);
+}
+.pt-compact-v4 .pt-canvas-stage .pt-category-branch:first-child::before { left: var(--pt-category-axis); }
+.pt-compact-v4 .pt-canvas-stage .pt-category-branch:last-child::before { right: calc(var(--pt-column) - var(--pt-category-axis)); }
+.pt-compact-v4 .pt-canvas-stage .pt-category-branch::after {
+  top: -18px; left: var(--pt-category-axis); height: 18px;
+  border-left: 1.5px solid rgba(167,151,241,.76);
+}
+.pt-compact-v4 .pt-canvas-stage .pt-node {
+  box-sizing: border-box;
+  min-height: 34px;
+  gap: 3px;
+  padding: 3px 5px;
+  border-radius: 8px;
+  box-shadow: none;
+}
+.pt-compact-v4 .pt-canvas-stage .pt-node.pt-level-category {
+  width: var(--pt-category-width); min-width: var(--pt-category-width); max-width: var(--pt-category-width);
+  min-height: 38px;
+  border-color: rgba(176,158,249,.50);
+  background: linear-gradient(145deg,rgba(83,68,145,.65),rgba(40,36,81,.87));
+}
+.pt-compact-v4 .pt-canvas-stage .pt-node.pt-level-main {
+  width: var(--pt-main-width); min-width: var(--pt-main-width); max-width: var(--pt-main-width);
+  min-height: 36px;
+  border-color: rgba(150,172,219,.37);
+  background: linear-gradient(145deg,rgba(56,71,111,.62),rgba(30,42,66,.88));
+}
+.pt-compact-v4 .pt-canvas-stage .pt-node.pt-level-sub {
+  width: var(--pt-leaf-width); min-width: var(--pt-leaf-width); max-width: var(--pt-leaf-width);
+  min-height: 34px; padding-inline: 9px;
+  border-color: rgba(110,190,190,.34);
+  background: linear-gradient(145deg,rgba(36,77,86,.56),rgba(19,48,60,.86));
+}
+.pt-compact-v4 .pt-canvas-stage .pt-node.pt-level-category:hover { border-color: #b7a7fb; }
+.pt-compact-v4 .pt-canvas-stage .pt-node.pt-level-main:hover { border-color: #9baeea; }
+.pt-compact-v4 .pt-canvas-stage .pt-node.pt-level-sub:hover { border-color: #7fc9ca; }
+.pt-compact-v4 .pt-canvas-stage .pt-node-title {
+  align-items: center;
+  min-height: 0;
+  font-size: 12.5px;
+  line-height: 1.3;
+  padding: 3px 1px;
+  gap: 4px;
+  font-weight: 650;
+}
+.pt-compact-v4 .pt-canvas-stage .pt-level-category .pt-node-title { font-size: 13px; font-weight: 700; }
+.pt-compact-v4 .pt-canvas-stage .pt-node-title > span.pt-node-copy {
+  flex: 1 1 auto; min-width: 0; max-width: none;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.pt-compact-v4 .pt-canvas-stage .pt-node-title > .pt-pill {
+  padding: 2px 5px;
+  font-size: 9.5px;
+}
+.pt-compact-v4 .pt-canvas-stage .pt-node .pt-dot { width: 7px; height: 7px; }
+.pt-compact-v4 .pt-canvas-stage .pt-node .pt-icon-btn {
+  min-height: 0; width: 23px; height: 24px;
+  border-radius: 6px;
+}
+.pt-compact-v4 .pt-canvas-stage .pt-node .pt-branch-toggle,
+.pt-compact-v4 .pt-canvas-stage .pt-branch-spacer { width: 16px; }
+.pt-compact-v4 .pt-canvas-stage .pt-level-sub .pt-node-open { margin-left: auto; color: #a6cdce; }
+.pt-compact-v4 .pt-canvas-stage .pt-branch-count { font-size: 9px; padding: 2px 4px; }
+.pt-compact-v4 .pt-canvas-stage .pt-branches { margin: 0 0 0 12px; padding: 0; }
+.pt-compact-v4 .pt-canvas-stage .pt-branches > li {
+  border-left: 1.5px solid rgba(155,150,217,.67);
+  padding: 7px 0 0 12px;
+}
+.pt-compact-v4 .pt-canvas-stage .pt-branches > li::before {
+  left: -1.5px; width: 13px; height: 25px;
+  border-bottom: 1.5px solid rgba(155,150,217,.67);
+}
+.pt-compact-v4 .pt-canvas-stage .pt-branches > li:last-child { border-left-color: transparent; }
+.pt-compact-v4 .pt-canvas-stage .pt-branches > li:last-child::before {
+  border-left: 1.5px solid rgba(155,150,217,.67);
+  border-bottom-left-radius: 6px;
+}
+.pt-compact-v4 .pt-canvas-stage .pt-branches > li:last-child::after { content: none; }
+.pt-compact-v4 .pt-legacy-note {
+  color: #aebbd1; font-size: 12px; line-height: 1.65; margin: 0;
+}
+/* Touch targets stay comfortable while the default desktop diagram is compact. */
+@media (pointer: coarse) {
+  .pt-compact-v4 .pt-canvas-stage .pt-node { min-height: 42px; }
+  .pt-compact-v4 .pt-canvas-stage .pt-node .pt-icon-btn { height: 31px; }
+  .pt-compact-v4 .pt-canvas-stage .pt-branches > li::before { height: 28px; }
+}
 
