@@ -17,11 +17,12 @@ import {
   setRoutineProgress,
   creditRoutineFocus,
 } from "./routine";
-import { isSelfManage } from "./self-manage-schema.cjs";
+import { isSelfManage, isProblemTreeEnvelope } from "./self-manage-schema.cjs";
 import type {
   Block,
   FocusSession,
   SelfManageData,
+  ProblemTreeEnvelope,
   RoutineDraft,
   SelfTask,
   TaskGroup,
@@ -630,7 +631,7 @@ export class WorkspaceController {
           throw Error("Invalid Self Manage backup.");
         this.confirmation(
           "Import Self Manage JSON?",
-          "Replace current pending tasks, deadline groups and study totals? Your notes and active local timer will be kept.",
+          "Replace Self Manage data? If this backup contains an encrypted Problem Tree it will replace the current one. Older backups without it preserve the current Problem Tree. Notes and active timer stay unchanged.",
           () => {
             if (this.updateSelfManage(structuredClone(parsed.data))) {
               this.openSelfManage();
@@ -1455,6 +1456,12 @@ export class WorkspaceController {
   }
   private updateSelfManage(next: SelfManageData) {
     if (!this.canEdit) return false;
+    // Old Self Manage imports / recovery copies must not erase the vault.
+    if (
+      next.problemTree === undefined &&
+      this.selfManage.problemTree !== undefined
+    )
+      next = { ...next, problemTree: this.selfManage.problemTree };
     if (!isSelfManage(next)) {
       this.showToast(
         "Invalid Self Manage data or storage limit reached.",
@@ -1465,6 +1472,20 @@ export class WorkspaceController {
     this.selfManage = next;
     this.saveMetadata();
     return true;
+  }
+  /** Only ciphertext crosses the persistence boundary. Reject stale edits
+   * if a pull or another operation changed the vault during encryption. */
+  saveProblemTreeEnvelope(
+    next: ProblemTreeEnvelope,
+    expected: ProblemTreeEnvelope | undefined,
+  ) {
+    if (
+      !this.canEdit ||
+      this.selfManage.problemTree !== expected ||
+      !isProblemTreeEnvelope(next)
+    )
+      return false;
+    return this.updateSelfManage({ ...this.selfManage, problemTree: next });
   }
   saveTask(value: Omit<SelfTask, "id">, editId?: string) {
     if (editId && !this.selfManage.tasks.some((t) => t.id === editId)) {
@@ -1754,7 +1775,7 @@ export class WorkspaceController {
       if (!this.canEdit || !backup?.selfManage) return;
       this.confirmation(
         "Restore Self Manage?",
-        "Replace current tasks and learning totals with those in this backup. Notes and any active local timer stay unchanged.",
+        "Replace Self Manage data with this backup? The encrypted Problem Tree is also restored if present; an older backup without it preserves the current one. Notes and active timer stay unchanged.",
         () => {
           if (this.updateSelfManage(structuredClone(backup.selfManage!))) {
             this.openSelfManage();
