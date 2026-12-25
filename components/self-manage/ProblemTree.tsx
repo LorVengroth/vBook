@@ -13,7 +13,6 @@ import {
   PRIORITIES,
   PROBLEM_STATUSES,
   MAX_NODES,
-  MAX_DEPTH,
   type ProblemTreeData,
   type ProblemTreeNode,
   type ProblemNode,
@@ -297,17 +296,46 @@ function ancestors(node: ProblemTreeNode, byId: Map<string, ProblemTreeNode>) {
   return path;
 }
 
+/** UI creation limit only. Existing encrypted trees may contain older,
+ * deeper problems; do not change the storage validator or remove their data. */
+export const MAX_NEW_PROBLEM_LEVEL = 2;
+export function problemLevel(
+  id: string,
+  byId: ReadonlyMap<string, ProblemTreeNode>,
+): number {
+  let current = byId.get(id);
+  let level = 0;
+  const seen = new Set<string>();
+  while (current?.kind === "problem") {
+    if (seen.has(current.id)) return Infinity;
+    seen.add(current.id);
+    level++;
+    current = byId.get(current.parentId);
+  }
+  return current?.kind === "category" ? level : Infinity;
+}
+export function canAddUnder(
+  parentId: string | null,
+  byId: ReadonlyMap<string, ProblemTreeNode>,
+) {
+  return (
+    parentId === null || problemLevel(parentId, byId) < MAX_NEW_PROBLEM_LEVEL
+  );
+}
+
 /** A real read-only document, not the edit form in a disabled state.
  * Text stays plain React text: no HTML injection, no URL or storage for it. */
 export function ProblemReadPage({
   node,
   categoryTitle,
   subProblems,
+  terminal = false,
   onOpen,
 }: {
   node: ProblemTreeNode;
   categoryTitle: string;
   subProblems: ProblemTreeNode[];
+  terminal?: boolean;
   onOpen: (id: string) => void;
 }) {
   return (
@@ -341,52 +369,64 @@ export function ProblemReadPage({
           </div>
         )}
       </header>
-      <section
-        className="pt-read-section pt-read-children"
-        aria-labelledby="pt-sub-heading"
-      >
-        <div className="pt-read-section-head">
-          <h3 id="pt-sub-heading">
-            <Icon name="folderPlus" size={23} />
-            {node.kind === "category" ? "Problems" : "Sub-problems"}
-          </h3>
-          <span className="pt-read-child-count">{subProblems.length}</span>
-        </div>
-        {subProblems.length ? (
-          <div className="pt-reader-child-list">
-            {subProblems.map((child) => (
-              <button
-                type="button"
-                className="pt-reader-child"
-                key={child.id}
-                onClick={() => onOpen(child.id)}
-              >
-                {child.kind === "problem" ? (
-                  <Dot tone={child.priority} />
-                ) : (
-                  <Icon name="folder" size={17} />
-                )}
-                <span className="pt-reader-child-title">{child.title}</span>
-                {child.kind === "problem" && (
-                  <span className="pt-reader-child-badges">
-                    <Pill tone={child.priority} />
-                    <Pill tone={child.status} />
-                  </span>
-                )}
-                <span className="pt-reader-child-arrow">
-                  <Icon name="right" size={19} />
-                </span>
-              </button>
-            ))}
+      {(!terminal || subProblems.length > 0) && (
+        <section
+          className="pt-read-section pt-read-children"
+          aria-labelledby="pt-sub-heading"
+        >
+          <div className="pt-read-section-head">
+            <h3 id="pt-sub-heading">
+              <Icon name="folderPlus" size={23} />
+              {node.kind === "category"
+                ? "Problems"
+                : terminal
+                  ? "Existing sub-problems"
+                  : "Sub-problems"}
+            </h3>
+            <span className="pt-read-child-count">{subProblems.length}</span>
           </div>
-        ) : (
-          <p className="pt-readable pt-placeholder">
-            {node.kind === "category"
-              ? "No problems yet."
-              : "No sub-problems yet."}
-          </p>
-        )}
-      </section>
+          {terminal && subProblems.length > 0 && (
+            <p className="pt-legacy-note">
+              These deeper problems were created before the two-level limit.
+              Open them here; no new deeper problems can be added.
+            </p>
+          )}
+          {subProblems.length ? (
+            <div className="pt-reader-child-list">
+              {subProblems.map((child) => (
+                <button
+                  type="button"
+                  className="pt-reader-child"
+                  key={child.id}
+                  onClick={() => onOpen(child.id)}
+                >
+                  {child.kind === "problem" ? (
+                    <Dot tone={child.priority} />
+                  ) : (
+                    <Icon name="folder" size={17} />
+                  )}
+                  <span className="pt-reader-child-title">{child.title}</span>
+                  {child.kind === "problem" && (
+                    <span className="pt-reader-child-badges">
+                      <Pill tone={child.priority} />
+                      <Pill tone={child.status} />
+                    </span>
+                  )}
+                  <span className="pt-reader-child-arrow">
+                    <Icon name="right" size={19} />
+                  </span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="pt-readable pt-placeholder">
+              {node.kind === "category"
+                ? "No problems yet."
+                : "No sub-problems yet."}
+            </p>
+          )}
+        </section>
+      )}
       {node.kind === "problem" && (
         <div className="pt-read-columns">
           <section
@@ -421,7 +461,7 @@ export function ProblemReadPage({
   );
 }
 
-function ProblemTreeEditor({
+export function ProblemTreeEditor({
   tree,
   save,
   lock,
@@ -454,7 +494,7 @@ function ProblemTreeEditor({
   const moreArea = useRef<HTMLDivElement>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
   const canvasMemory = useRef<TreeCanvasMemory>({
-    zoom: 1,
+    zoom: 0.9,
     left: 0,
     top: 0,
     ready: false,
@@ -586,23 +626,14 @@ function ProblemTreeEditor({
   }
   function startNew(parentId: string | null) {
     if (!canCreate || (parentId !== null && !byId.has(parentId))) return;
-    if (parentId && pathDepth(parentId) >= MAX_DEPTH) {
-      setLocalError("Maximum hierarchy depth reached.");
+    if (!canAddUnder(parentId, byId)) {
+      setLocalError("Only main problems can have sub-problems.");
       return;
     }
     setMore(false);
     setLocalError("");
     setDraft(newDraft(parentId));
     if (parentId) setClosed((v) => v.filter((id) => id !== parentId));
-  }
-  function pathDepth(id: string) {
-    let n = byId.get(id),
-      depth = 0;
-    while (n?.kind === "problem") {
-      depth++;
-      n = byId.get(n.parentId);
-    }
-    return depth;
   }
   function edit(node: ProblemTreeNode) {
     if (disabled || draft || deleting) return;
@@ -630,6 +661,11 @@ function ProblemTreeEditor({
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!draft || disabled || !draft.title.trim()) return;
+    // Creating only: edits of older deeper nodes remain valid and encrypted.
+    if (!draft.id && !canAddUnder(draft.parentId, byId)) {
+      setLocalError("Only main problems can have sub-problems.");
+      return;
+    }
     const id = draft.id || crypto.randomUUID();
     const title = draft.title.trim();
     if (
@@ -694,81 +730,115 @@ function ProblemTreeEditor({
   }
 
   function nodeCard(n: ProblemTreeNode) {
-    const hasChildren = !!children.get(n.id)?.length;
+    const level = problemLevel(n.id, byId);
+    const terminal = level >= MAX_NEW_PROBLEM_LEVEL;
+    const childCount = children.get(n.id)?.length || 0;
+    const hasVisibleChildren = !terminal && childCount > 0;
+    const depthClass =
+      n.kind === "category"
+        ? "pt-level-category pt-category"
+        : terminal
+          ? "pt-level-sub pt-problem-node"
+          : "pt-level-main pt-problem-node";
+    const title =
+      n.kind === "problem"
+        ? n.title +
+          " — " +
+          labelFor(n.priority) +
+          " priority · " +
+          labelFor(n.status)
+        : n.title;
     return (
-      <div
-        className={
-          "pt-node " +
-          (n.kind === "category" ? "pt-category" : "pt-problem-node")
-        }
-      >
-        {hasChildren ? (
-          <button
-            type="button"
-            title={closed.includes(n.id) ? "Expand" : "Collapse"}
-            aria-label={
-              (closed.includes(n.id) ? "Expand " : "Collapse ") + n.title
-            }
-            aria-expanded={!closed.includes(n.id)}
-            className="pt-icon-btn pt-branch-toggle"
-            onClick={() => toggle(n.id)}
-          >
-            <Icon name={closed.includes(n.id) ? "right" : "down"} size={17} />
-          </button>
-        ) : (
-          <span className="pt-branch-spacer" aria-hidden="true" />
-        )}
+      <div className={"pt-node " + depthClass} data-pt-level={level}>
+        {!terminal &&
+          (hasVisibleChildren ? (
+            <button
+              type="button"
+              title={closed.includes(n.id) ? "Expand" : "Collapse"}
+              aria-label={
+                (closed.includes(n.id) ? "Expand " : "Collapse ") + n.title
+              }
+              aria-expanded={!closed.includes(n.id)}
+              className="pt-icon-btn pt-branch-toggle"
+              onClick={() => toggle(n.id)}
+            >
+              <Icon name={closed.includes(n.id) ? "right" : "down"} size={14} />
+            </button>
+          ) : (
+            <span className="pt-branch-spacer" aria-hidden="true" />
+          ))}
         <button
           type="button"
           className="pt-node-title"
           onClick={() => choose(n.id)}
-          title={"Open " + n.title}
+          aria-label={"Open " + n.title}
+          title={title}
         >
           {n.kind === "category" ? (
-            <Icon name="folder" size={20} />
+            <Icon name="folder" size={17} />
           ) : (
             <Dot tone={n.priority} />
           )}
           <span className="pt-node-copy">{n.title}</span>
           {n.kind === "problem" && n.status === "resolved" && (
             <span className="pt-node-resolved" title="Resolved">
-              <Icon name="check" size={15} />
+              <Icon name="check" size={13} />
             </span>
           )}
-          {n.kind === "problem" && <Pill tone={n.priority} />}
-          {hasChildren && closed.includes(n.id) && (
-            <span className="pt-branch-count" title="Direct sub-problems">
-              {children.get(n.id)?.length}
+          {n.kind === "problem" && !terminal && <Pill tone={n.priority} />}
+          {childCount > 0 && (terminal || closed.includes(n.id)) && (
+            <span
+              className="pt-branch-count"
+              title={
+                terminal
+                  ? "Existing deeper problems — open to read"
+                  : "Direct problems"
+              }
+            >
+              {childCount}
             </span>
           )}
-          <span className="pt-node-open" aria-hidden="true">
-            <Icon name="right" size={16} />
-          </span>
+          {terminal && (
+            <span className="pt-node-open" aria-hidden="true">
+              <Icon name="right" size={15} />
+            </span>
+          )}
         </button>
-        <button
-          type="button"
-          className="pt-icon-btn"
-          disabled={!canCreate || pathDepth(n.id) >= MAX_DEPTH}
-          aria-label={"Add sub-problem to " + n.title}
-          title={n.kind === "category" ? "Add problem" : "Add sub-problem"}
-          onClick={() => startNew(n.id)}
-        >
-          <Icon name="plus" size={17} />
-        </button>
-        <button
-          type="button"
-          className="pt-icon-btn"
-          disabled={disabled}
-          aria-label={"Edit " + n.title}
-          title="Edit"
-          onClick={() => edit(n)}
-        >
-          <Icon name="rename" size={16} />
-        </button>
+        {!terminal && (
+          <>
+            <button
+              type="button"
+              className="pt-icon-btn"
+              disabled={!canCreate}
+              aria-label={
+                (n.kind === "category"
+                  ? "Add problem to "
+                  : "Add sub-problem to ") + n.title
+              }
+              title={n.kind === "category" ? "Add problem" : "Add sub-problem"}
+              onClick={() => startNew(n.id)}
+            >
+              <Icon name="plus" size={14} />
+            </button>
+            <button
+              type="button"
+              className="pt-icon-btn"
+              disabled={disabled}
+              aria-label={"Edit " + n.title}
+              title="Edit"
+              onClick={() => edit(n)}
+            >
+              <Icon name="rename" size={14} />
+            </button>
+          </>
+        )}
       </div>
     );
   }
   function branches(id: string) {
+    // Tree diagram stops at level 2, even for legacy data; the reader still
+    // exposes its actual children and priority view still lists all problems.
+    if (problemLevel(id, byId) >= MAX_NEW_PROBLEM_LEVEL) return null;
     const items = children.get(id) || [];
     if (!items.length || closed.includes(id)) return null;
     return (
@@ -843,7 +913,7 @@ function ProblemTreeEditor({
   return (
     <section
       className={
-        "sm-card pt-workspace pt-layout-v2 pt-layout-v3" +
+        "sm-card pt-workspace pt-layout-v2 pt-layout-v3 pt-compact-v4" +
         (full ? " pt-expanded" : "") +
         (screen === "read" && selectedNode?.kind === "category"
           ? " pt-category-screen"
@@ -971,17 +1041,19 @@ function ProblemTreeEditor({
           </button>
           {breadcrumbs(selectedNode)}
           <div className="pt-reader-actions">
-            <button
-              type="button"
-              className="sm-btn primary"
-              onClick={() => startNew(selectedNode.id)}
-              disabled={!canCreate || pathDepth(selectedNode.id) >= MAX_DEPTH}
-            >
-              <Icon name="plus" size={17} />{" "}
-              {selectedNode.kind === "category"
-                ? "Add problem"
-                : "Add sub-problem"}
-            </button>
+            {canAddUnder(selectedNode.id, byId) && (
+              <button
+                type="button"
+                className="sm-btn primary"
+                onClick={() => startNew(selectedNode.id)}
+                disabled={!canCreate}
+              >
+                <Icon name="plus" size={17} />{" "}
+                {selectedNode.kind === "category"
+                  ? "Add problem"
+                  : "Add sub-problem"}
+              </button>
+            )}
             <button
               type="button"
               className="sm-btn"
@@ -1060,7 +1132,7 @@ function ProblemTreeEditor({
           {view === "tree" ? (
             <ProblemTreeCanvas ref={canvas} memory={canvasMemory.current}>
               <div className="pt-root">
-                <Icon name="brand" size={26} /> My problems
+                <Icon name="brand" size={20} /> My problems
               </div>
               {!categories.length ? (
                 <div className="pt-empty">
@@ -1289,6 +1361,7 @@ function ProblemTreeEditor({
           node={selectedNode}
           categoryTitle={byId.get(categoryOf(selectedNode, byId))?.title || ""}
           subProblems={children.get(selectedNode.id) || []}
+          terminal={!canAddUnder(selectedNode.id, byId)}
           onOpen={choose}
         />
       ) : null}
