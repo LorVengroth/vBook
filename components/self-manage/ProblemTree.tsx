@@ -4,6 +4,10 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useWorkspace } from "@/hooks/useWorkspace";
 import { Icon } from "@/components/ui/Icon";
 import StyledDropdown from "@/components/ui/StyledDropdown";
+import ProblemTreeCanvas, {
+  type TreeCanvasHandle,
+  type TreeCanvasMemory,
+} from "./ProblemTreeCanvas";
 import type { ProblemTreeEnvelope } from "@/types/workspace";
 import {
   PRIORITIES,
@@ -299,19 +303,21 @@ export function ProblemReadPage({
   node,
   categoryTitle,
   subProblems,
-  canAdd,
   onOpen,
-  onAdd,
 }: {
   node: ProblemTreeNode;
   categoryTitle: string;
   subProblems: ProblemTreeNode[];
-  canAdd: boolean;
   onOpen: (id: string) => void;
-  onAdd: () => void;
 }) {
   return (
-    <article className="pt-read-page" aria-label="Problem read mode">
+    <article
+      className={
+        "pt-read-page " +
+        (node.kind === "category" ? "pt-category-reader" : "pt-problem-reader")
+      }
+      aria-label="Problem read mode"
+    >
       <header className="pt-read-header">
         <h2 className="pt-read-title" tabIndex={-1} data-pt-reader-heading>
           {node.kind === "problem" ? (
@@ -335,36 +341,6 @@ export function ProblemReadPage({
           </div>
         )}
       </header>
-      {node.kind === "problem" && (
-        <>
-          <section
-            className="pt-read-section"
-            aria-labelledby="pt-notes-heading"
-          >
-            <h3 id="pt-notes-heading">
-              <Icon name="lesson" size={23} /> Notes
-            </h3>
-            {node.notes.trim() ? (
-              <div className="pt-readable">{node.notes}</div>
-            ) : (
-              <p className="pt-readable pt-placeholder">No notes yet.</p>
-            )}
-          </section>
-          <section
-            className="pt-read-section pt-solution-section"
-            aria-labelledby="pt-solution-heading"
-          >
-            <h3 id="pt-solution-heading">
-              <Icon name="check" size={23} /> Possible solution
-            </h3>
-            {node.solution.trim() ? (
-              <div className="pt-readable">{node.solution}</div>
-            ) : (
-              <p className="pt-readable pt-placeholder">No solution yet.</p>
-            )}
-          </section>
-        </>
-      )}
       <section
         className="pt-read-section pt-read-children"
         aria-labelledby="pt-sub-heading"
@@ -410,16 +386,37 @@ export function ProblemReadPage({
               : "No sub-problems yet."}
           </p>
         )}
-        <button
-          type="button"
-          className="sm-btn pt-add-child"
-          onClick={onAdd}
-          disabled={!canAdd}
-        >
-          <Icon name="plus" size={17} />
-          {node.kind === "category" ? "Add problem" : "Add sub-problem"}
-        </button>
       </section>
+      {node.kind === "problem" && (
+        <div className="pt-read-columns">
+          <section
+            className="pt-read-section"
+            aria-labelledby="pt-notes-heading"
+          >
+            <h3 id="pt-notes-heading">
+              <Icon name="lesson" size={23} /> Notes
+            </h3>
+            {node.notes.trim() ? (
+              <div className="pt-readable">{node.notes}</div>
+            ) : (
+              <p className="pt-readable pt-placeholder">No notes yet.</p>
+            )}
+          </section>
+          <section
+            className="pt-read-section pt-solution-section"
+            aria-labelledby="pt-solution-heading"
+          >
+            <h3 id="pt-solution-heading">
+              <Icon name="check" size={23} /> Possible solution
+            </h3>
+            {node.solution.trim() ? (
+              <div className="pt-readable">{node.solution}</div>
+            ) : (
+              <p className="pt-readable pt-placeholder">No solution yet.</p>
+            )}
+          </section>
+        </div>
+      )}
     </article>
   );
 }
@@ -449,15 +446,19 @@ function ProblemTreeEditor({
   const [category, setCategory] = useState("all");
   const [status, setStatus] = useState("unresolved");
   const [closed, setClosed] = useState<string[]>([]);
-  const [priorityClosed, setPriorityClosed] = useState<Priority[]>([]);
-  const [zoom, setZoom] = useState(1);
+  const [full, setFull] = useState(false);
+  const [nativeFull, setNativeFull] = useState(false);
   const [more, setMore] = useState(false);
-  const viewport = useRef<HTMLDivElement>(null);
-  const diagram = useRef<HTMLDivElement>(null);
+  const canvas = useRef<TreeCanvasHandle>(null);
   const workspace = useRef<HTMLElement>(null);
   const moreArea = useRef<HTMLDivElement>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
-  const overviewScroll = useRef({ left: 0, top: 0 });
+  const canvasMemory = useRef<TreeCanvasMemory>({
+    zoom: 1,
+    left: 0,
+    top: 0,
+    ready: false,
+  });
   const byId = useMemo(
     () => new Map(tree.nodes.map((n) => [n.id, n])),
     [tree.nodes],
@@ -501,10 +502,7 @@ function ProblemTreeEditor({
   }, [byId, selected, category]);
 
   useEffect(() => {
-    if (screen === "overview" && view === "tree" && viewport.current) {
-      // Keep the previous zoom, expansion and scroll position when returning.
-      viewport.current.scrollTo(overviewScroll.current);
-    } else if (screen === "read") {
+    if (screen === "read") {
       workspace.current
         ?.querySelector<HTMLElement>("[data-pt-reader-heading]")
         ?.focus();
@@ -534,16 +532,46 @@ function ProblemTreeEditor({
     };
   }, [more]);
 
-  function rememberScroll() {
-    if (viewport.current)
-      overviewScroll.current = {
-        left: viewport.current.scrollLeft,
-        top: viewport.current.scrollTop,
-      };
+  function exitFull() {
+    setFull(false);
+    if (document.fullscreenElement === workspace.current)
+      void document.exitFullscreen().catch(() => {});
   }
+  async function toggleFull() {
+    if (full || nativeFull) {
+      exitFull();
+      return;
+    }
+    const element = workspace.current;
+    if (!element) return;
+    try {
+      if (!element.requestFullscreen) throw Error("Fullscreen unavailable");
+      await element.requestFullscreen();
+    } catch {
+      // Browser fallback: expanded view stays inside the app.
+      setFull(true);
+    }
+  }
+  useEffect(() => {
+    const change = () =>
+      setNativeFull(document.fullscreenElement === workspace.current);
+    document.addEventListener("fullscreenchange", change);
+    return () => document.removeEventListener("fullscreenchange", change);
+  }, []);
+  useEffect(() => {
+    if (screen !== "overview" || view !== "tree") exitFull();
+  }, [screen, view]);
+  useEffect(() => {
+    if (!full) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setFull(false);
+    };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, [full]);
+
   function choose(id: string) {
     if (draft || deleting || !byId.has(id)) return;
-    rememberScroll();
     setSelected(id);
     setMore(false);
     setLocalError("");
@@ -562,7 +590,6 @@ function ProblemTreeEditor({
       setLocalError("Maximum hierarchy depth reached.");
       return;
     }
-    rememberScroll();
     setMore(false);
     setLocalError("");
     setDraft(newDraft(parentId));
@@ -579,7 +606,6 @@ function ProblemTreeEditor({
   }
   function edit(node: ProblemTreeNode) {
     if (disabled || draft || deleting) return;
-    rememberScroll();
     setMore(false);
     setLocalError("");
     setDraft(
@@ -663,23 +689,6 @@ function ProblemTreeEditor({
       setMore(false);
     }
   }
-  function fit() {
-    if (!viewport.current || !diagram.current) return;
-    // The inner element has intrinsic width, not a forced 100% min-width.
-    // Divide the painted width by the active zoom to get its natural width.
-    const naturalWidth = Math.max(
-      1,
-      diagram.current.getBoundingClientRect().width / zoom,
-    );
-    const available = Math.max(1, viewport.current.clientWidth - 32);
-    const nextZoom = Math.max(
-      0.35,
-      Math.min(1, Math.floor((available / naturalWidth) * 100) / 100),
-    );
-    overviewScroll.current = { left: 0, top: 0 };
-    setZoom(nextZoom);
-    viewport.current.scrollTo(overviewScroll.current);
-  }
   function toggle(id: string) {
     setClosed((v) => (v.includes(id) ? v.filter((x) => x !== id) : [...v, id]));
   }
@@ -727,6 +736,11 @@ function ProblemTreeEditor({
             </span>
           )}
           {n.kind === "problem" && <Pill tone={n.priority} />}
+          {hasChildren && closed.includes(n.id) && (
+            <span className="pt-branch-count" title="Direct sub-problems">
+              {children.get(n.id)?.length}
+            </span>
+          )}
           <span className="pt-node-open" aria-hidden="true">
             <Icon name="right" size={16} />
           </span>
@@ -827,7 +841,16 @@ function ProblemTreeEditor({
 
   const backLabel = view === "tree" ? "Back to Tree" : "Back to Priority";
   return (
-    <section className="sm-card pt-workspace pt-layout-v2" ref={workspace}>
+    <section
+      className={
+        "sm-card pt-workspace pt-layout-v2 pt-layout-v3" +
+        (full ? " pt-expanded" : "") +
+        (screen === "read" && selectedNode?.kind === "category"
+          ? " pt-category-screen"
+          : "")
+      }
+      ref={workspace}
+    >
       {screen === "overview" ? (
         <header className="pt-toolbar">
           <h2>
@@ -853,10 +876,7 @@ function ProblemTreeEditor({
               type="button"
               className={view === "priority" ? "active" : ""}
               aria-pressed={view === "priority"}
-              onClick={() => {
-                rememberScroll();
-                setView("priority");
-              }}
+              onClick={() => setView("priority")}
             >
               Priority View
             </button>
@@ -864,42 +884,38 @@ function ProblemTreeEditor({
           <div className="pt-toolbar-tools">
             {view === "tree" ? (
               <>
-                <button type="button" className="sm-btn" onClick={fit}>
+                <button
+                  type="button"
+                  className="sm-btn"
+                  onClick={() => setClosed([...children.keys()])}
+                >
+                  Collapse all
+                </button>
+                <button
+                  type="button"
+                  className="sm-btn"
+                  onClick={() => setClosed([])}
+                >
+                  Expand all
+                </button>
+                <button
+                  type="button"
+                  className="sm-btn"
+                  onClick={() => canvas.current?.fit()}
+                >
                   Fit view
                 </button>
-                <div className="pt-zoom">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setZoom((v) =>
-                        Math.max(0.35, Math.round((v - 0.1) * 100) / 100),
-                      )
-                    }
-                    disabled={zoom <= 0.35}
-                    aria-label="Zoom out"
-                  >
-                    −
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setZoom(1)}
-                    title="Reset zoom"
-                  >
-                    {Math.round(zoom * 100)}%
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setZoom((v) =>
-                        Math.min(1.6, Math.round((v + 0.1) * 100) / 100),
-                      )
-                    }
-                    disabled={zoom >= 1.6}
-                    aria-label="Zoom in"
-                  >
-                    +
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  className="sm-btn pt-fullscreen-toggle"
+                  aria-label={
+                    full || nativeFull ? "Exit fullscreen" : "Fullscreen"
+                  }
+                  title={full || nativeFull ? "Exit fullscreen" : "Fullscreen"}
+                  onClick={() => void toggleFull()}
+                >
+                  {full || nativeFull ? "×" : "⛶"}
+                </button>
               </>
             ) : (
               <>
@@ -957,20 +973,31 @@ function ProblemTreeEditor({
           <div className="pt-reader-actions">
             <button
               type="button"
-              className="sm-btn"
-              onClick={lock}
-              title="Lock Problem Tree"
+              className="sm-btn primary"
+              onClick={() => startNew(selectedNode.id)}
+              disabled={!canCreate || pathDepth(selectedNode.id) >= MAX_DEPTH}
             >
-              <Icon name="lock" size={17} /> Lock
+              <Icon name="plus" size={17} />{" "}
+              {selectedNode.kind === "category"
+                ? "Add problem"
+                : "Add sub-problem"}
             </button>
             <button
               type="button"
-              className="sm-btn primary"
+              className="sm-btn"
               onClick={() => edit(selectedNode)}
               disabled={disabled}
             >
               <Icon name="rename" size={17} /> Edit{" "}
               {selectedNode.kind === "category" ? "category" : "problem"}
+            </button>
+            <button
+              type="button"
+              className="sm-btn"
+              onClick={lock}
+              title="Lock Problem Tree"
+            >
+              <Icon name="lock" size={17} /> Lock
             </button>
             <div className="pt-more" ref={moreArea}>
               <button
@@ -1031,120 +1058,85 @@ function ProblemTreeEditor({
       {screen === "overview" ? (
         <div className="pt-body pt-full-width">
           {view === "tree" ? (
-            <div
-              className="pt-viewport"
-              ref={viewport}
-              aria-label="Problem tree diagram"
-              tabIndex={0}
-              onScroll={rememberScroll}
-            >
-              <div className="pt-diagram" ref={diagram} style={{ zoom }}>
-                <div className="pt-root">
-                  <Icon name="brand" size={26} /> My problems
-                </div>
-                {!categories.length ? (
-                  <div className="pt-empty">
-                    <p>No categories yet.</p>
-                    <button
-                      type="button"
-                      className="sm-btn primary"
-                      disabled={!canCreate}
-                      onClick={() => startNew(null)}
-                    >
-                      + Add first category
-                    </button>
-                  </div>
-                ) : (
-                  <div className="pt-categories">
-                    {categories.map((n) => (
-                      <div className="pt-category-branch" key={n.id}>
-                        {nodeCard(n)}
-                        {branches(n.id)}
-                      </div>
-                    ))}
-                  </div>
-                )}
+            <ProblemTreeCanvas ref={canvas} memory={canvasMemory.current}>
+              <div className="pt-root">
+                <Icon name="brand" size={26} /> My problems
               </div>
-            </div>
+              {!categories.length ? (
+                <div className="pt-empty">
+                  <p>No categories yet.</p>
+                  <button
+                    type="button"
+                    className="sm-btn primary"
+                    disabled={!canCreate}
+                    onClick={() => startNew(null)}
+                  >
+                    + Add first category
+                  </button>
+                </div>
+              ) : (
+                <div className="pt-categories">
+                  {categories.map((n) => (
+                    <div className="pt-category-branch" key={n.id}>
+                      {nodeCard(n)}
+                      {branches(n.id)}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </ProblemTreeCanvas>
           ) : (
             <div
-              className="pt-priority-list"
+              className="pt-priority-board"
               aria-label="Problems ordered by priority"
             >
               {PRIORITIES.map((priority) => {
                 const items = filtered.filter((n) => n.priority === priority);
-                if (!items.length) return null;
-                const collapsed = priorityClosed.includes(priority);
                 return (
                   <section
                     key={priority}
-                    className={"pt-priority-group " + priority}
+                    className={"pt-priority-lane pt-priority-group " + priority}
                   >
-                    <button
-                      type="button"
-                      className="pt-priority-heading"
-                      aria-expanded={!collapsed}
-                      onClick={() =>
-                        setPriorityClosed((v) =>
-                          collapsed
-                            ? v.filter((x) => x !== priority)
-                            : [...v, priority],
-                        )
-                      }
-                    >
-                      <Dot tone={priority} />
+                    <h3 className="pt-priority-heading">
+                      <Dot tone={priority} />{" "}
                       <strong>{labelFor(priority)}</strong>
                       <span className="pt-count">{items.length}</span>
-                      <span className="pt-group-chevron">
-                        <Icon name={collapsed ? "right" : "down"} size={18} />
-                      </span>
-                    </button>
-                    {!collapsed &&
-                      items.map((n) => (
-                        <div className="pt-priority-row" key={n.id}>
-                          <button
-                            type="button"
-                            className="pt-priority-name"
-                            title={"Open " + n.title}
-                            onClick={() => choose(n.id)}
+                    </h3>
+                    <div className="pt-lane-cards">
+                      {items.map((n) => (
+                        <button
+                          key={n.id}
+                          type="button"
+                          className="pt-board-card"
+                          onClick={() => choose(n.id)}
+                          title={"Open " + n.title}
+                        >
+                          <strong>{n.title}</strong>
+                          <span
+                            className="pt-board-path"
+                            title={pathTo(n, byId)}
                           >
-                            <Dot tone={n.priority} />
-                            <span className="pt-priority-copy">
-                              <strong>{n.title}</strong>
-                              <span className="pt-path">{pathTo(n, byId)}</span>
+                            <Icon name="folder" size={16} />
+                            <span>
+                              {ancestors(n, byId)
+                                .slice(0, -1)
+                                .map((p) => p.title)
+                                .join(" / ")}
                             </span>
-                          </button>
-                          <div className="pt-row-pills">
+                          </span>
+                          <span className="pt-board-card-bottom">
                             <Pill tone={n.status} />
-                            <Pill tone={n.priority} />
-                          </div>
-                          <button
-                            type="button"
-                            className="pt-icon-btn"
-                            aria-label={"Edit " + n.title}
-                            title="Edit"
-                            disabled={disabled}
-                            onClick={() => edit(n)}
-                          >
-                            <Icon name="rename" size={17} />
-                          </button>
-                          <button
-                            type="button"
-                            className="pt-icon-btn pt-priority-open"
-                            aria-label={"Open " + n.title}
-                            title="Open problem"
-                            onClick={() => choose(n.id)}
-                          >
                             <Icon name="right" size={18} />
-                          </button>
-                        </div>
+                          </span>
+                        </button>
                       ))}
+                      {!items.length && (
+                        <p className="pt-lane-empty">No problems</p>
+                      )}
+                    </div>
                   </section>
                 );
               })}
-              {!filtered.length && (
-                <div className="pt-empty">No problems match these filters.</div>
-              )}
             </div>
           )}
         </div>
@@ -1297,9 +1289,7 @@ function ProblemTreeEditor({
           node={selectedNode}
           categoryTitle={byId.get(categoryOf(selectedNode, byId))?.title || ""}
           subProblems={children.get(selectedNode.id) || []}
-          canAdd={canCreate && pathDepth(selectedNode.id) < MAX_DEPTH}
           onOpen={choose}
-          onAdd={() => startNew(selectedNode.id)}
         />
       ) : null}
     </section>
