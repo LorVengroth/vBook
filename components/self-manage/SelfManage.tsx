@@ -6,6 +6,7 @@ import StyledDropdown from "@/components/ui/StyledDropdown";
 import TaskDatePicker from "./TaskDatePicker";
 import ProblemTree from "./ProblemTree";
 import ImprovementPanel from "./ImprovementPanel";
+import LifeGoalsPanel from "./LifeGoalsPanel";
 import { SchedulePanel, TrackingPanel, ActivityProgress } from "./RoutinePanel";
 import {
   EMPTY_ROUTINE,
@@ -951,7 +952,7 @@ export default function SelfManage() {
   const s = useWorkspace();
   const today = useLocalToday();
   const [tab, setTab] = useState<
-    "overview" | "schedule" | "tracking" | "problems" | "improvement"
+    "overview" | "schedule" | "tracking" | "problems" | "improvement" | "goals"
   >("overview");
   return (
     <div className="sm-dashboard">
@@ -979,6 +980,7 @@ export default function SelfManage() {
             ["tracking", "Tracking"],
             ["problems", "Problem Tree"],
             ["improvement", "Improvement"],
+            ["goals", "Life Goals"],
           ] as const
         ).map(([key, label]) => (
           <button
@@ -997,6 +999,8 @@ export default function SelfManage() {
                 "▥"
               ) : key === "improvement" ? (
                 "↗"
+              ) : key === "goals" ? (
+                "◎"
               ) : (
                 <Icon name="lock" size={15} />
               )}
@@ -1020,6 +1024,7 @@ export default function SelfManage() {
       {tab === "tracking" && <TrackingPanel today={today} />}
       {tab === "problems" && <ProblemTree onBack={() => setTab("overview")} />}
       {tab === "improvement" && <ImprovementPanel today={today} />}
+      {tab === "goals" && <LifeGoalsPanel today={today} />}
     </div>
   );
 }
