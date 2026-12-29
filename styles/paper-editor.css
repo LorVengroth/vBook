@@ -1,122 +1,583 @@
-"use client";
-import { useWorkspace } from "@/hooks/useWorkspace";
-import { Icon } from "@/components/ui/Icon";
-import Breadcrumbs from "./Breadcrumbs";
-import { FocusIndicator } from "@/components/self-manage/SelfManage";
-export default function Topbar({
-  paperTheme,
-  onTogglePaperTheme,
-}: {
-  paperTheme: "dark" | "light";
-  onTogglePaperTheme: () => void;
-}) {
-  const s = useWorkspace(),
-    isSync = s.view === "github-sync",
-    page = s.view === "workspace" && s.activeNode?.type === "page",
-    overview = s.view === "workspace" && !page;
-  return (
-    <header className={"topbar" + (overview ? " overview-topbar" : "")}>
-      <div className="topbar-left">
-        <button
-          type="button"
-          className="icon-btn mobile-menu-btn"
-          title="Open Sidebar"
-          onClick={() => s.setMobile(true)}
-        >
-          <Icon name="menu" size={16} stroke={2.4} />
-        </button>
-        <Breadcrumbs />
-      </div>
-      <div className="topbar-right">
-        <FocusIndicator />
-        {page && (
-          <button
-            type="button"
-            className="paper-theme-toggle"
-            aria-label={
-              paperTheme === "dark"
-                ? "Switch to light mode"
-                : "Switch to dark mode"
-            }
-            title={
-              paperTheme === "dark"
-                ? "Switch to light mode"
-                : "Switch to dark mode"
-            }
-            aria-pressed={paperTheme === "light"}
-            onClick={onTogglePaperTheme}
-          >
-            <span aria-hidden="true">{paperTheme === "dark" ? "☾" : "☀"}</span>
-            <span>{paperTheme === "dark" ? "Dark" : "Light"}</span>
-          </button>
-        )}
-
-        <span
-          id="last-saved-label"
-          className={
-            "saved-label" + (s.storageStatus === "Saved" ? " is-saved" : "")
-          }
-        >
-          {s.storageStatus === "Saved" ? "Auto-saved" : s.storageStatus}
-        </span>
-        <div
-          id="mode-toggle-group"
-          className="mode-switch"
-          style={{ display: !isSync && page ? "inline-flex" : "none" }}
-        >
-          <button
-            type="button"
-            id="btn-mode-edit"
-            className={"mode-btn" + (s.mode === "edit" ? " active" : "")}
-            onClick={() => s.setMode("edit")}
-          >
-            <Icon name="edit" size={13} />
-            <span>Edit</span>
-          </button>
-          <button
-            type="button"
-            id="btn-mode-preview"
-            className={"mode-btn" + (s.mode === "preview" ? " active" : "")}
-            onClick={() => s.setMode("preview")}
-          >
-            <Icon name="eye" size={13} />
-            <span>Read View</span>
-          </button>
-        </div>
-        <div
-          id="folder-header-actions"
-          className={"folder-hdr-actions" + (overview ? " open" : "")}
-        >
-          <button
-            type="button"
-            className="hdr-folder-btn"
-            onClick={() => s.openNode(s.activeNodeId, "folder")}
-          >
-            <Icon name="folderPlus" size={13} stroke={2.4} />
-            <span>+ Folder</span>
-          </button>
-          <button
-            type="button"
-            className="hdr-page-btn"
-            onClick={() => s.openNode(s.activeNodeId, "page")}
-          >
-            <Icon name="pagePlus" size={13} stroke={2.4} />
-            <span>+ Page</span>
-          </button>
-        </div>
-        <button
-          type="button"
-          id="topbar-github-sync-btn"
-          className={"topbar-sync-btn" + (isSync ? " active" : "")}
-          title="Sync & Replace JSON on GitHub"
-          onClick={() => s.toggleSync()}
-        >
-          <Icon name="github" size={14} />
-          <span id="topbar-sync-btn-text" className="topbar-sync-label">
-            {isSync ? "Back to Notespace" : "Sync to GitHub"}
-          </span>
-        </button>
-      </div>
-    </header>
+/* vBook Paper Editor — scoped to Notespace lesson pages.
+   Existing workspace JSON, Self Manage, Sync and background remain unchanged. */
+.vbook-paper {
+  --paper-text: #e7eaf5;
+  --paper-muted: #94a3b8;
+  --paper-line: rgba(148, 163, 184, 0.2);
+  --paper-accent: #a5a0ff;
+  --paper-panel: rgba(23, 32, 50, 0.88);
+  position: relative;
+  min-height: max(860px, calc(100dvh - 190px));
+  padding: 42px clamp(25px, 5vw, 62px) 32px;
+  display: flex;
+  flex-direction: column;
+  color: var(--paper-text);
+  background: linear-gradient(
+    145deg,
+    rgba(26, 35, 56, 0.8),
+    rgba(17, 24, 40, 0.83)
   );
+  border: 1px solid var(--paper-line);
+  border-radius: 16px;
+  backdrop-filter: blur(16px);
+  box-shadow: 0 18px 55px rgba(0, 0, 0, 0.19);
+  min-width: 0;
+}
+.page-canvas:has(> .vbook-paper) {
+  max-width: 1160px;
+  padding-bottom: 28px;
+}
+.workspace-scroll:has(.vbook-paper) {
+  padding-top: 16px;
+}
+.vbook-paper .paper-header {
+  border: 0;
+  padding-bottom: 0;
+  margin-bottom: 25px;
+}
+.vbook-paper .doc-head:has(> .content-back-btn) {
+  padding-top: 28px;
+}
+.vbook-paper .doc-head > .content-back-btn {
+  left: 0;
+  top: -9px;
+}
+.vbook-paper .doc-meta-top {
+  margin-bottom: 12px;
+}
+.vbook-paper .title-field {
+  font-size: clamp(25px, 3vw, 36px);
+  font-weight: 750;
+  letter-spacing: -0.035em;
+  background: transparent;
+}
+.vbook-paper .subtitle-field {
+  background: transparent;
+  border: 0;
+  color: var(--paper-muted);
+  padding: 5px 0;
+}
+.vbook-paper .subtitle-field:focus {
+  outline: 0;
+}
+.vbook-paper .paper-content {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  column-gap: 26px;
+  row-gap: 18px;
+  min-width: 0;
+}
+.vbook-paper .paper-content > .block-slot {
+  min-width: 0;
+}
+.vbook-paper .paper-content .block-item {
+  margin: 0;
+  padding: 0;
+}
+.vbook-paper .text-note-block,
+.vbook-paper .text-note-block.selected {
+  position: relative;
+  display: block;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+}
+.vbook-paper .text-note-block > .block-actions {
+  position: absolute;
+  z-index: 3;
+  inset: -25px 0 auto auto;
+  opacity: 0;
+  pointer-events: none;
+  margin: 0;
+  padding: 3px;
+  border: 1px solid var(--paper-line);
+  border-radius: 7px;
+  background: var(--paper-panel);
+}
+.vbook-paper .text-note-block:hover > .block-actions,
+.vbook-paper .text-note-block > .block-actions:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+.vbook-paper .text-note-block > .rich-editor {
+  min-height: 26px;
+  padding: 0;
+  width: 100%;
+}
+.vbook-paper .rich-editor {
+  line-height: 1.7;
+  cursor: text;
+  overflow-wrap: anywhere;
+  caret-color: var(--paper-accent);
+  outline: none;
+}
+.vbook-paper .rich-editor:empty::before {
+  content: none;
+}
+.vbook-paper .paper-paired.paper-text-slot .text-note-block {
+  height: 100%;
+  min-height: 100px;
+}
+.vbook-paper .paper-paired.paper-text-slot .rich-editor {
+  min-height: 100px;
+  height: 100%;
+}
+.vbook-paper .rich-editor :is(p, div) {
+  margin: 0 0 0.55em;
+}
+.vbook-paper .rich-editor :is(h1, h2, h3, h4) {
+  margin: 0.9em 0 0.35em;
+  line-height: 1.32;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.vbook-paper .rich-editor :is(h1, h2, h3, h4):first-child {
+  margin-top: 0;
+}
+.vbook-paper .rich-editor h1 {
+  font-size: 2.25rem;
+}
+.vbook-paper .rich-editor h2 {
+  font-size: 1.76rem;
+}
+.vbook-paper .rich-editor h3 {
+  font-size: 1.44rem;
+}
+.vbook-paper .rich-editor h4 {
+  font-size: 1.18rem;
+}
+.vbook-paper .rich-editor p[data-vbook-paragraph="p"] {
+  font-size: 1.14rem;
+}
+.vbook-paper .rich-editor ul,
+.vbook-paper .rich-editor ol {
+  padding-left: 1.55em;
+  margin: 0.35em 0 0.75em;
+}
+.vbook-paper .rich-editor li {
+  padding: 2px 0;
+}
+.vbook-paper .rich-editor li::marker {
+  color: var(--paper-accent);
+}
+.vbook-paper .rich-editor li[data-vbook-main="true"]::marker {
+  content: "";
+}
+.vbook-paper .rich-editor li[data-vbook-main="true"] {
+  font-weight: 700;
+}
+.vbook-paper .rich-editor li[data-vbook-main="true"] > :is(ul, ol) {
+  font-weight: 400;
+}
+.vbook-paper .paper-writing-area {
+  display: block;
+  flex: 1;
+  min-height: 170px;
+  width: 100%;
+  background: transparent;
+  cursor: text;
+  border-radius: 8px;
+}
+.vbook-paper .paper-writing-area:focus-visible {
+  outline: 1px dashed var(--paper-accent);
+}
+.vbook-paper.paper-reading .rich-editor {
+  cursor: auto;
+}
+.vbook-paper .bottom-insert-bar {
+  padding-top: 15px;
+  margin-top: 8px;
+  gap: 7px;
+  border-color: var(--paper-line);
+}
+.vbook-paper .paper-paired .img-card {
+  padding: 0;
+  gap: 6px;
+}
+.vbook-paper .img-card {
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+.vbook-paper .img-toolbar {
+  gap: 7px;
+  padding-bottom: 6px;
+  border-color: transparent;
+}
+.vbook-paper .img-frame {
+  background: transparent;
+  padding: 0;
+  border-radius: 9px;
+}
+.vbook-paper .paper-paired .img-frame img {
+  min-height: 0 !important;
+  margin: auto !important;
+}
+.vbook-paper .paper-image-align {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--paper-line);
+  border-radius: 9px;
+  background: var(--paper-panel);
+  width: max-content;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.vbook-paper .paper-image-align button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  background: transparent;
+  color: var(--paper-muted);
+}
+.vbook-paper .paper-image-align button.active {
+  color: #fff;
+  background: #6d60d8;
+}
+.paper-align-icon {
+  display: flex;
+  width: 15px;
+  height: 13px;
+  align-items: center;
+  gap: 2px;
+}
+.paper-align-icon i:first-child {
+  width: 7px;
+  height: 10px;
+  border: 1px solid currentColor;
+  border-radius: 1px;
+}
+.paper-align-icon i:last-child {
+  flex: 1;
+  height: 6px;
+  border-top: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+}
+.paper-align-icon.right {
+  flex-direction: row-reverse;
+}
+.paper-align-icon.block {
+  flex-direction: column;
+}
+.paper-align-icon.block i:first-child {
+  width: 13px;
+  height: 8px;
+}
+.paper-align-icon.block i:last-child {
+  flex: none;
+  width: 11px;
+  height: 1px;
+  border-bottom: 0;
+}
+.vbook-paper .paper-paired .img-toolbar > div:first-child {
+  gap: 4px !important;
+}
+.vbook-paper .paper-paired .img-toolbar .img-pill-btn {
+  padding: 4px 5px;
+}
+
+/* Existing keyboard-accessible dropdown and color controls, arranged compactly. */
+.formatting-bar.open {
+  margin: 12px auto 0;
+  width: min(1160px, calc(100% - 48px));
+  padding: 9px 11px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 12px;
+  background: rgba(25, 34, 52, 0.88);
+  box-shadow: 0 5px 18px #080c151c;
+  gap: 5px;
+}
+.formatting-bar .tool-pill {
+  padding: 4px 6px;
+  gap: 4px;
+}
+.formatting-bar .paper-style-pill {
+  padding: 4px 9px;
+  border-color: #6159a0;
+  background: #312d56;
+}
+.formatting-bar .paper-style-trigger {
+  min-width: 105px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.paper-style-menu button:nth-child(1) > span {
+  font-size: 21px;
+  font-weight: 740;
+}
+.paper-style-menu button:nth-child(2) > span {
+  font-size: 18px;
+  font-weight: 700;
+}
+.paper-style-menu button:nth-child(3) > span {
+  font-size: 15px;
+  font-weight: 650;
+}
+.paper-style-menu button:nth-child(4) > span {
+  font-size: 13px;
+  font-weight: 650;
+}
+.paper-list-buttons button:not(.styled-dropdown-trigger) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 5px;
+  padding: 5px 7px;
+  color: var(--text-primary);
+  font-size: 12px;
+}
+.paper-list-buttons button:not(.styled-dropdown-trigger):hover {
+  background: var(--accent-soft);
+}
+.paper-list-buttons button > span {
+  color: #a5a0ff;
+  font-weight: 700;
+}
+.paper-list-more {
+  border-left: 1px solid var(--border-strong);
+  padding-left: 7px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.formatting-bar .insert-group {
+  gap: 5px;
+  margin-left: 0;
+}
+.formatting-bar .ins-btn {
+  font-size: 11px;
+  padding: 6px 8px;
+}
+.paper-theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  background: rgba(99, 102, 241, 0.16);
+  color: var(--text-primary);
+  border: 1px solid rgba(129, 140, 248, 0.35);
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.paper-theme-toggle > span:first-child {
+  font-size: 16px;
+  color: #a5a0ff;
+  line-height: 1;
+}
+
+/* Light is a device-local display mode. It applies to note workspace only;
+   the Code and Command syntax surfaces keep their existing dark palette. */
+html[data-vbook-paper-theme="light"] {
+  --bg-canvas: #eef0f6;
+  --bg-sidebar: #f8f9fd;
+  --bg-sidebar-foot: #f3f4f9;
+  --bg-input: #f9fafc;
+  --bg-elevated: #e9edf6;
+  --border-subtle: #dce1ec;
+  --border-strong: #c9d1df;
+  --text-primary: #29334a;
+  --text-bright: #172238;
+  --text-secondary: #59677e;
+  --text-muted: #6f7c91;
+  --accent: #6254d6;
+  --accent-hover: #7265df;
+  --accent-soft: #e8e4fc;
+  --folder-amber: #a76b12;
+  --page-sky: #236d99;
+}
+html[data-vbook-paper-theme="light"] .vbook-paper {
+  --paper-text: #253149;
+  --paper-muted: #64748b;
+  --paper-line: #dbe0ec;
+  --paper-accent: #6455cf;
+  --paper-panel: #f5f5fb;
+  background: linear-gradient(150deg, #fff, #fcfcff);
+  border-color: #dce1eb;
+  box-shadow: 0 12px 34px #303e6310;
+}
+html[data-vbook-paper-theme="light"] .topbar,
+html[data-vbook-paper-theme="light"] .formatting-bar.open,
+html[data-vbook-paper-theme="light"] .notespace-panel {
+  color: var(--text-primary);
+  background: rgba(248, 249, 253, 0.95);
+  border-color: var(--border-subtle);
+}
+html[data-vbook-paper-theme="light"]
+  :is(
+    #notespace-switcher,
+    .mini-sq-btn,
+    .mode-switch,
+    .io-btn,
+    .sm-nav,
+    .icon-btn,
+    .tool-pill,
+    .block-act-btn
+  ) {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+html[data-vbook-paper-theme="light"]
+  :is(.sidebar-header, .sidebar-footer, .sidebar-controls, .topbar) {
+  border-color: var(--border-subtle);
+}
+html[data-vbook-paper-theme="light"] .paper-style-pill {
+  background: #ede9ff;
+  border-color: #b6aef1;
+}
+html[data-vbook-paper-theme="light"] .paper-list-buttons button > span,
+html[data-vbook-paper-theme="light"] .paper-theme-toggle > span:first-child {
+  color: #6254d6;
+}
+html[data-vbook-paper-theme="light"]
+  :is(
+    .btn-folder-add,
+    .mode-btn.active,
+    .sm-nav.active,
+    .sm-nav:hover,
+    .brand-badge
+  ) {
+  color: #fff;
+}
+html[data-vbook-paper-theme="light"] :is(.tree-row.active, .tree-row.selected) {
+  background: #e9e5fd;
+  color: #4d42b5;
+}
+html[data-vbook-paper-theme="light"] :is(.ins-btn.code, .ins-btn.table) {
+  color: #5548ba;
+  background: #efeafe;
+  border-color: #d4ccf6;
+}
+html[data-vbook-paper-theme="light"] .ins-btn.img {
+  color: #176a58;
+  background: #e6f5ef;
+  border-color: #badfd3;
+}
+html[data-vbook-paper-theme="light"] .ins-btn.command {
+  color: #475569;
+  background: #f1f3f7;
+}
+html[data-vbook-paper-theme="light"] .styled-dropdown-menu,
+html[data-vbook-paper-theme="light"] #ns-list {
+  color: #29334a;
+  background: #fcfcff;
+  border: 1px solid #d8ddec;
+  box-shadow: 0 18px 38px #24314f26;
+}
+html[data-vbook-paper-theme="light"]
+  .styled-dropdown-menu
+  button[aria-checked="true"],
+html[data-vbook-paper-theme="light"] .styled-dropdown-menu button:hover,
+html[data-vbook-paper-theme="light"]
+  .styled-dropdown-menu
+  button:focus-visible {
+  background: #edeaff;
+  color: #5545bc;
+}
+html[data-vbook-paper-theme="light"] .vbook-paper .vbook-table-block {
+  background: #fff;
+  border-color: #dce1ec;
+  color: #29334a;
+}
+html[data-vbook-paper-theme="light"] .vbook-paper .vbook-table-grid thead th {
+  background: #edf0f9;
+  color: #465572;
+}
+html[data-vbook-paper-theme="light"]
+  .vbook-paper
+  .vbook-table-grid
+  :is(td, th) {
+  border-color: #dce1ec;
+}
+html[data-vbook-paper-theme="light"]
+  .vbook-paper
+  .vbook-table-field
+  > textarea {
+  color: #29334a;
+}
+html[data-vbook-paper-theme="light"] .vbook-paper .rich-editor code {
+  color: #5848bd;
+  background: #edeaff;
+}
+/* Selected highlight colors remain as saved. */
+html[data-vbook-paper-theme="light"]
+  .vbook-paper
+  .rich-editor
+  :is(span, font)[style*="background-color"]:not([style*="transparent"]) {
+  color: #fff;
+}
+html[data-vbook-paper-theme="light"] .vbook-paper .img-dropzone {
+  background: #f1f3fa;
+}
+html[data-vbook-paper-theme="light"]
+  .vbook-paper
+  .img-dropzone
+  > div:first-child {
+  color: #354269 !important;
+}
+html[data-vbook-paper-theme="light"]
+  .vbook-paper
+  .block-item.selected:not(.text-note-block) {
+  background: #ebe9f9;
+}
+/* The code editor must retain its high-contrast dark token colors. */
+html[data-vbook-paper-theme="light"] .vbook-paper .vscode-box {
+  --text-primary: #e2e8f0;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --bg-elevated: #1e293b;
+  --border-strong: #334155;
+  color: #e2e8f0;
+}
+@media (max-width: 850px) {
+  .vbook-paper {
+    padding: 32px 24px 22px;
+    min-height: 740px;
+  }
+  .vbook-paper .paper-content {
+    column-gap: 16px;
+  }
+  .formatting-bar.open {
+    width: calc(100% - 28px);
+  }
+}
+@media (max-width: 700px) {
+  .vbook-paper {
+    padding: 24px 16px 20px;
+    border-radius: 12px;
+  }
+  .vbook-paper .paper-content {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 18px;
+  }
+  .vbook-paper .paper-content > .block-slot {
+    grid-row: auto !important;
+    grid-column: 1 / -1 !important;
+  }
+  .vbook-paper .paper-paired.paper-text-slot .rich-editor {
+    min-height: 26px;
+  }
+  .vbook-paper .text-note-block > .block-actions {
+    inset: -20px 0 auto auto;
+  }
+  .paper-theme-toggle > span:last-child {
+    display: none;
+  }
+  .formatting-bar.open {
+    max-height: 34vh;
+    overflow: auto;
+    padding: 7px;
+  }
+}
+.vbook-paper .text-note-block.selected > .block-actions {
+  opacity: 1;
+  pointer-events: auto;
 }
