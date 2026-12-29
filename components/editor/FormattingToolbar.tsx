@@ -1,185 +1,122 @@
 "use client";
-import { useEffect } from "react";
 import { useWorkspace } from "@/hooks/useWorkspace";
 import { Icon } from "@/components/ui/Icon";
-import InsertButtons from "./InsertButtons";
-import StyledDropdown from "@/components/ui/StyledDropdown";
-import type { ListStyle } from "@/lib/workspace/rich-text";
-
-const swatches = [
-  ["Slate", "#e2e8f0"],
-  ["Indigo", "#818cf8"],
-  ["Emerald", "#34d399"],
-  ["Amber", "#fbbf24"],
-  ["Rose", "#f43f5e"],
-  ["Sky", "#38bdf8"],
-] as const;
-const highlights = [
-  ["Yellow", "#854d0e"],
-  ["Green", "#065f46"],
-  ["Blue", "#1e40af"],
-  ["Pink", "#9d174d"],
-  ["Purple", "#5b21b6"],
-] as const;
-const sizes = [
-  ["14px", "Small (14px)"],
-  ["16px", "Normal (16px)"],
-  ["20px", "Large (20px)"],
-  ["26px", "Heading (26px)"],
-] as const;
-const lists: readonly (readonly [ListStyle, string])[] = [
-  ["main", "◆ Main point"],
-  ["toggle", "▸ Toggle main point"],
-  ["disc", "• Bullet"],
-  ["circle", "◦ Circle"],
-  ["square", "▪ Square"],
-  ["decimal", "1. Numbered"],
-  ["lower-alpha", "a. Lowercase"],
-  ["upper-alpha", "A. Uppercase"],
-  ["lower-roman", "i. Roman"],
-  ["upper-roman", "I. Roman"],
-  ["indent", "Indent (Tab)"],
-  ["outdent", "Outdent (Shift+Tab)"],
-  ["none", "Remove list"],
-];
-export default function FormattingToolbar() {
+import Breadcrumbs from "./Breadcrumbs";
+import { FocusIndicator } from "@/components/self-manage/SelfManage";
+export default function Topbar({
+  paperTheme,
+  onTogglePaperTheme,
+}: {
+  paperTheme: "dark" | "light";
+  onTogglePaperTheme: () => void;
+}) {
   const s = useWorkspace(),
-    p = s.activePage;
-  useEffect(() => {
-    const remember = () => s.rememberRichSelection();
-    document.addEventListener("selectionchange", remember);
-    return () => document.removeEventListener("selectionchange", remember);
-  }, [s]);
-  const text = p?.blocks?.find(
-    (b) => b.type === "text" && b.id === s.activeBlockId,
-  );
-  const size = text?.type === "text" ? text.fontSize : "16px";
+    isSync = s.view === "github-sync",
+    page = s.view === "workspace" && s.activeNode?.type === "page",
+    overview = s.view === "workspace" && !page;
   return (
-    <div
-      id="formatting-toolbar"
-      className={
-        "formatting-bar" +
-        (s.view === "workspace" && p && s.mode === "edit" ? " open" : "")
-      }
-      onPointerDownCapture={() => s.rememberRichSelection()}
-    >
-      <div className="tool-pill">
-        <Icon name="size" size={13} stroke={2.4} color="#818cf8" />
-        <span>Size:</span>
-        <StyledDropdown
-          id="toolbar-font-size"
-          className="tool-select"
-          label="Text size"
-          value={size || "16px"}
-          options={sizes}
-          disabled={!s.canEdit}
-          onChange={(value) => s.applyStyle("fontSize", value)}
-        />
+    <header className={"topbar" + (overview ? " overview-topbar" : "")}>
+      <div className="topbar-left">
+        <button
+          type="button"
+          className="icon-btn mobile-menu-btn"
+          title="Open Sidebar"
+          onClick={() => s.setMobile(true)}
+        >
+          <Icon name="menu" size={16} stroke={2.4} />
+        </button>
+        <Breadcrumbs />
       </div>
-      <div className="tool-pill" role="group" aria-label="Text color">
-        <Icon name="palette" size={13} stroke={2.4} color="#818cf8" />
-        {swatches.map(([name, color]) => (
+      <div className="topbar-right">
+        <FocusIndicator />
+        {page && (
           <button
-            key={name}
             type="button"
-            className="swatch"
-            style={{ background: color }}
-            title={"Text color: " + name}
-            aria-label={"Text color: " + name}
-            disabled={!s.canEdit}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => s.applyStyle("color", color)}
-          />
-        ))}
-        <label className="custom-swatch-label" title="Custom text color">
-          <input
-            type="color"
-            id="custom-color-picker"
-            aria-label="Custom text color"
-            disabled={!s.canEdit}
-            onChange={(e) => s.applyStyle("color", e.target.value)}
-          />
-        </label>
-      </div>
-      <div
-        className="tool-pill highlight-pill"
-        aria-label="Background highlight"
-      >
-        <span className="highlight-symbol" aria-hidden="true">
-          H
+            className="paper-theme-toggle"
+            aria-label={
+              paperTheme === "dark"
+                ? "Switch to light mode"
+                : "Switch to dark mode"
+            }
+            title={
+              paperTheme === "dark"
+                ? "Switch to light mode"
+                : "Switch to dark mode"
+            }
+            aria-pressed={paperTheme === "light"}
+            onClick={onTogglePaperTheme}
+          >
+            <span aria-hidden="true">{paperTheme === "dark" ? "☾" : "☀"}</span>
+            <span>{paperTheme === "dark" ? "Dark" : "Light"}</span>
+          </button>
+        )}
+
+        <span
+          id="last-saved-label"
+          className={
+            "saved-label" + (s.storageStatus === "Saved" ? " is-saved" : "")
+          }
+        >
+          {s.storageStatus === "Saved" ? "Auto-saved" : s.storageStatus}
         </span>
-        {highlights.map(([name, color]) => (
+        <div
+          id="mode-toggle-group"
+          className="mode-switch"
+          style={{ display: !isSync && page ? "inline-flex" : "none" }}
+        >
           <button
-            key={name}
             type="button"
-            className="swatch highlight-swatch"
-            style={{ background: color }}
-            title={"Highlight: " + name}
-            aria-label={"Highlight: " + name}
-            disabled={!s.canEdit}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => s.highlightText(color)}
-          />
-        ))}
+            id="btn-mode-edit"
+            className={"mode-btn" + (s.mode === "edit" ? " active" : "")}
+            onClick={() => s.setMode("edit")}
+          >
+            <Icon name="edit" size={13} />
+            <span>Edit</span>
+          </button>
+          <button
+            type="button"
+            id="btn-mode-preview"
+            className={"mode-btn" + (s.mode === "preview" ? " active" : "")}
+            onClick={() => s.setMode("preview")}
+          >
+            <Icon name="eye" size={13} />
+            <span>Read View</span>
+          </button>
+        </div>
+        <div
+          id="folder-header-actions"
+          className={"folder-hdr-actions" + (overview ? " open" : "")}
+        >
+          <button
+            type="button"
+            className="hdr-folder-btn"
+            onClick={() => s.openNode(s.activeNodeId, "folder")}
+          >
+            <Icon name="folderPlus" size={13} stroke={2.4} />
+            <span>+ Folder</span>
+          </button>
+          <button
+            type="button"
+            className="hdr-page-btn"
+            onClick={() => s.openNode(s.activeNodeId, "page")}
+          >
+            <Icon name="pagePlus" size={13} stroke={2.4} />
+            <span>+ Page</span>
+          </button>
+        </div>
         <button
           type="button"
-          className="fmt-cmd-btn clear-highlight"
-          title="Remove highlight"
-          aria-label="Remove highlight"
-          disabled={!s.canEdit}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => s.highlightText("transparent")}
+          id="topbar-github-sync-btn"
+          className={"topbar-sync-btn" + (isSync ? " active" : "")}
+          title="Sync & Replace JSON on GitHub"
+          onClick={() => s.toggleSync()}
         >
-          ×
+          <Icon name="github" size={14} />
+          <span id="topbar-sync-btn-text" className="topbar-sync-label">
+            {isSync ? "Back to Notespace" : "Sync to GitHub"}
+          </span>
         </button>
-        <label
-          className="custom-swatch-label highlight-custom"
-          title="Custom highlight color"
-        >
-          <input
-            type="color"
-            id="custom-highlight-picker"
-            aria-label="Custom highlight color"
-            disabled={!s.canEdit}
-            onChange={(e) => s.highlightText(e.target.value)}
-          />
-        </label>
       </div>
-      <div className="tool-pill" style={{ padding: "2px 4px", gap: 2 }}>
-        <button
-          type="button"
-          className="fmt-cmd-btn"
-          title="Bold"
-          aria-label="Bold"
-          disabled={!s.canEdit}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => s.richCommand("bold")}
-        >
-          <Icon name="bold" size={13} stroke={2.6} />
-        </button>
-        <button
-          type="button"
-          className="fmt-cmd-btn"
-          title="Italic"
-          aria-label="Italic"
-          disabled={!s.canEdit}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => s.richCommand("italic")}
-        >
-          <Icon name="italic" size={13} stroke={2.5} />
-        </button>
-        <StyledDropdown
-          className="tool-select list-style-trigger"
-          label="List style"
-          value="List"
-          options={lists}
-          disabled={!s.canEdit}
-          restoreFocusOnSelect={false}
-          onChange={(value) => s.applyListStyle(value as ListStyle)}
-        />
-      </div>
-      <div className="tool-divider" />
-      <InsertButtons />
-    </div>
+    </header>
   );
 }
