@@ -11,6 +11,28 @@ import WorkspaceModals from "./modals/WorkspaceModals";
 import Toast from "./ui/Toast";
 function Shell() {
   const s = useWorkspace();
+  const [paperTheme, setPaperTheme] = useState<"dark" | "light">("dark");
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("vbook-paper-theme") === "light")
+        setPaperTheme("light");
+    } catch {}
+  }, []);
+  const notesOpen = s.view === "workspace" && s.activeNode?.type === "page";
+  const theme = notesOpen ? paperTheme : "dark";
+  useEffect(() => {
+    document.documentElement.dataset.vbookPaperTheme = theme;
+    return () => {
+      delete document.documentElement.dataset.vbookPaperTheme;
+    };
+  }, [theme]);
+  function togglePaperTheme() {
+    const next = paperTheme === "dark" ? "light" : "dark";
+    setPaperTheme(next);
+    try {
+      localStorage.setItem("vbook-paper-theme", next);
+    } catch {}
+  }
   return (
     <>
       <div
@@ -18,10 +40,13 @@ function Shell() {
         className={"mobile-backdrop" + (s.mobileOpen ? " open" : "")}
         onClick={() => s.setMobile(false)}
       />
-      <div className="app-shell">
+      <div className="app-shell" data-paper-theme={theme}>
         <Sidebar />
         <main className="main-workspace">
-          <Topbar />
+          <Topbar
+            paperTheme={paperTheme}
+            onTogglePaperTheme={togglePaperTheme}
+          />
           <FormattingToolbar />
           <WorkspaceCanvas />
         </main>
