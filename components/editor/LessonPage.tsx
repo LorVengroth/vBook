@@ -1,143 +1,122 @@
 "use client";
-import { useBlockDrag } from "@/hooks/useBlockDrag";
-import NodeTitleInput from "@/components/ui/NodeTitleInput";
-import type { PageNode } from "@/types/workspace";
 import { useWorkspace } from "@/hooks/useWorkspace";
-import BackButton from "@/components/workspace/BackButton";
-import TextBlock from "./TextBlock";
-import CodeBlock from "./CodeBlock";
-import CommandBlock from "./CommandBlock";
-import ImageBlock from "./ImageBlock";
-import TableBlock from "./TableBlock";
-import InsertButtons from "./InsertButtons";
-export default function LessonPage({ page }: { page: PageNode }) {
+import { Icon } from "@/components/ui/Icon";
+import Breadcrumbs from "./Breadcrumbs";
+import { FocusIndicator } from "@/components/self-manage/SelfManage";
+export default function Topbar({
+  paperTheme,
+  onTogglePaperTheme,
+}: {
+  paperTheme: "dark" | "light";
+  onTogglePaperTheme: () => void;
+}) {
   const s = useWorkspace(),
-    edit = s.mode === "edit";
-  const { stack, target: dropTarget } = useBlockDrag(
-    s,
-    page.id,
-    edit && !!page.blocks,
-  );
-  if (!page.blocks)
-    return (
-      <div className="empty-box">
-        {s.pageError ? (
-          <>
-            {s.pageError}
-            <p>
-              <button
-                type="button"
-                className="btn-page-add"
-                onClick={() => void s.loadActivePage()}
-              >
-                Retry
-              </button>
-            </p>
-          </>
-        ) : (
-          "Loading page…"
-        )}
-      </div>
-    );
+    isSync = s.view === "github-sync",
+    page = s.view === "workspace" && s.activeNode?.type === "page",
+    overview = s.view === "workspace" && !page;
   return (
-    <>
-      <div className="doc-head">
-        <BackButton />
-        <div className="doc-meta-top">
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <span className={"pill-badge " + (edit ? "page" : "read")}>
-              {edit ? "Lesson Page" : "Read View"}
-            </span>
-            <span style={{ fontSize: 11, color: "#64748b" }}>
-              Updated: {page.updatedAt || "Today"}
-            </span>
-          </div>
-          {edit && (
-            <span
-              className="paste-tip"
-              style={{ fontSize: 11, color: "#64748b" }}
-            >
-              Paste screenshot: <span className="kbd-tag">Ctrl+V</span>
-            </span>
-          )}
-        </div>
-        {edit ? (
-          <>
-            <NodeTitleInput node={page} color={page.titleColor || "#818cf8"} />
-            <input
-              type="text"
-              className="subtitle-field"
-              readOnly={!s.canEdit}
-              value={page.subtitle || ""}
-              onChange={(e) => s.setSubtitle(e.target.value)}
-              placeholder="Add a brief summary, key concepts, or tags..."
-            />
-          </>
-        ) : (
-          <>
-            <h1
-              style={{
-                fontSize: 28,
-                fontWeight: 700,
-                color: page.titleColor || "#818cf8",
-                marginBottom: 6,
-              }}
-            >
-              {page.title}
-            </h1>
-            {page.subtitle && (
-              <p style={{ fontSize: 14, color: "#94a3b8" }}>{page.subtitle}</p>
-            )}
-          </>
-        )}
+    <header className={"topbar" + (overview ? " overview-topbar" : "")}>
+      <div className="topbar-left">
+        <button
+          type="button"
+          className="icon-btn mobile-menu-btn"
+          title="Open Sidebar"
+          onClick={() => s.setMobile(true)}
+        >
+          <Icon name="menu" size={16} stroke={2.4} />
+        </button>
+        <Breadcrumbs />
       </div>
-      <div className="blocks-stack" ref={stack}>
-        {page.blocks.map((b, index) => (
-          <div
-            key={b.id}
-            data-block-id={b.id}
-            className={
-              "block-slot" +
-              (dropTarget?.id === b.id
-                ? dropTarget.after
-                  ? " drop-after"
-                  : " drop-before"
-                : "")
+      <div className="topbar-right">
+        <FocusIndicator />
+        {page && (
+          <button
+            type="button"
+            className="paper-theme-toggle"
+            aria-label={
+              paperTheme === "dark"
+                ? "Switch to light mode"
+                : "Switch to dark mode"
             }
-            onPointerDownCapture={() => {
-              if (edit && s.canEdit && s.activeBlockId !== b.id)
-                s.setActiveBlock(b.id);
-            }}
-            onFocusCapture={() => {
-              if (edit && s.canEdit && s.activeBlockId !== b.id)
-                s.setActiveBlock(b.id);
-            }}
+            title={
+              paperTheme === "dark"
+                ? "Switch to light mode"
+                : "Switch to dark mode"
+            }
+            aria-pressed={paperTheme === "light"}
+            onClick={onTogglePaperTheme}
           >
-            {b.type === "text" ? (
-              <TextBlock block={b} index={index} total={page.blocks!.length} />
-            ) : b.type === "code" ? (
-              b.language === "command" ? (
-                <CommandBlock
-                  block={b}
-                  index={index}
-                  total={page.blocks!.length}
-                />
-              ) : (
-                <CodeBlock
-                  block={b}
-                  index={index}
-                  total={page.blocks!.length}
-                />
-              )
-            ) : b.type === "table" ? (
-              <TableBlock block={b} index={index} total={page.blocks!.length} />
-            ) : (
-              <ImageBlock block={b} index={index} total={page.blocks!.length} />
-            )}
-          </div>
-        ))}
+            <span aria-hidden="true">{paperTheme === "dark" ? "☾" : "☀"}</span>
+            <span>{paperTheme === "dark" ? "Dark" : "Light"}</span>
+          </button>
+        )}
+
+        <span
+          id="last-saved-label"
+          className={
+            "saved-label" + (s.storageStatus === "Saved" ? " is-saved" : "")
+          }
+        >
+          {s.storageStatus === "Saved" ? "Auto-saved" : s.storageStatus}
+        </span>
+        <div
+          id="mode-toggle-group"
+          className="mode-switch"
+          style={{ display: !isSync && page ? "inline-flex" : "none" }}
+        >
+          <button
+            type="button"
+            id="btn-mode-edit"
+            className={"mode-btn" + (s.mode === "edit" ? " active" : "")}
+            onClick={() => s.setMode("edit")}
+          >
+            <Icon name="edit" size={13} />
+            <span>Edit</span>
+          </button>
+          <button
+            type="button"
+            id="btn-mode-preview"
+            className={"mode-btn" + (s.mode === "preview" ? " active" : "")}
+            onClick={() => s.setMode("preview")}
+          >
+            <Icon name="eye" size={13} />
+            <span>Read View</span>
+          </button>
+        </div>
+        <div
+          id="folder-header-actions"
+          className={"folder-hdr-actions" + (overview ? " open" : "")}
+        >
+          <button
+            type="button"
+            className="hdr-folder-btn"
+            onClick={() => s.openNode(s.activeNodeId, "folder")}
+          >
+            <Icon name="folderPlus" size={13} stroke={2.4} />
+            <span>+ Folder</span>
+          </button>
+          <button
+            type="button"
+            className="hdr-page-btn"
+            onClick={() => s.openNode(s.activeNodeId, "page")}
+          >
+            <Icon name="pagePlus" size={13} stroke={2.4} />
+            <span>+ Page</span>
+          </button>
+        </div>
+        <button
+          type="button"
+          id="topbar-github-sync-btn"
+          className={"topbar-sync-btn" + (isSync ? " active" : "")}
+          title="Sync & Replace JSON on GitHub"
+          onClick={() => s.toggleSync()}
+        >
+          <Icon name="github" size={14} />
+          <span id="topbar-sync-btn-text" className="topbar-sync-label">
+            {isSync ? "Back to Notespace" : "Sync to GitHub"}
+          </span>
+        </button>
       </div>
-      {edit && <InsertButtons bottom />}
-    </>
+    </header>
   );
 }
