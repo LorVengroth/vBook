@@ -3,7 +3,13 @@ import { useWorkspace } from "@/hooks/useWorkspace";
 import { Icon } from "@/components/ui/Icon";
 import Breadcrumbs from "./Breadcrumbs";
 import { FocusIndicator } from "@/components/self-manage/SelfManage";
-export default function Topbar() {
+export default function Topbar({
+  paperTheme,
+  onTogglePaperTheme,
+}: {
+  paperTheme: "dark" | "light";
+  onTogglePaperTheme: () => void;
+}) {
   const s = useWorkspace(),
     isSync = s.view === "github-sync",
     page = s.view === "workspace" && s.activeNode?.type === "page",
@@ -23,6 +29,28 @@ export default function Topbar() {
       </div>
       <div className="topbar-right">
         <FocusIndicator />
+        {page && (
+          <button
+            type="button"
+            className="paper-theme-toggle"
+            aria-label={
+              paperTheme === "dark"
+                ? "Switch to light mode"
+                : "Switch to dark mode"
+            }
+            title={
+              paperTheme === "dark"
+                ? "Switch to light mode"
+                : "Switch to dark mode"
+            }
+            aria-pressed={paperTheme === "light"}
+            onClick={onTogglePaperTheme}
+          >
+            <span aria-hidden="true">{paperTheme === "dark" ? "☾" : "☀"}</span>
+            <span>{paperTheme === "dark" ? "Dark" : "Light"}</span>
+          </button>
+        )}
+
         <span
           id="last-saved-label"
           className={
