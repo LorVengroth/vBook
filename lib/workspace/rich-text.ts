@@ -1,169 +1,122 @@
-export function safeRichHTML(html: string): string {
-  const template = document.createElement("template");
-  template.innerHTML = String(html || "");
-  const allowed = new Set([
-    "B",
-    "STRONG",
-    "I",
-    "EM",
-    "U",
-    "S",
-    "STRIKE",
-    "DEL",
-    "SUB",
-    "SUP",
-    "SPAN",
-    "FONT",
-    "BR",
-    "P",
-    "DIV",
-    "UL",
-    "OL",
-    "LI",
-    "DETAILS",
-    "SUMMARY",
-    "PRE",
-    "CODE",
-    "BLOCKQUOTE",
-    "A",
-    "H1",
-    "H2",
-    "H3",
-    "H4",
-    "H5",
-    "H6",
-    "HR",
-    "TABLE",
-    "THEAD",
-    "TBODY",
-    "TR",
-    "TD",
-    "TH",
-  ]);
-  const styleProps = [
-    "color",
-    "background-color",
-    "font-size",
-    "font-weight",
-    "font-style",
-    "font-family",
-    "text-decoration",
-    "text-align",
-    "white-space",
-    "list-style-type",
-  ];
-  for (const el of Array.from(template.content.querySelectorAll("*"))) {
-    if (!allowed.has(el.tagName)) {
-      if (
-        [
-          "SCRIPT",
-          "STYLE",
-          "IFRAME",
-          "OBJECT",
-          "EMBED",
-          "SVG",
-          "MATH",
-          "TEMPLATE",
-          "LINK",
-          "META",
-          "BASE",
-          "FORM",
-          "INPUT",
-          "BUTTON",
-        ].includes(el.tagName)
-      )
-        el.remove();
-      else el.replaceWith(...el.childNodes);
-      continue;
-    }
-    for (const attr of Array.from(el.attributes)) {
-      const name = attr.name.toLowerCase();
-      if (name === "style") {
-        const keep = [];
-        for (const prop of styleProps) {
-          const v = (el as HTMLElement).style.getPropertyValue(prop);
-          if (v && !/url\s*\(|expression\s*\(|var\s*\(/i.test(v))
-            keep.push(prop + ":" + v);
-        }
-        if (keep.length) el.setAttribute("style", keep.join(";"));
-        else el.removeAttribute("style");
-      } else if (name === "href" && el.tagName === "A") {
-        if (!/^(https?:\/\/|mailto:|#)/i.test(attr.value.trim()))
-          el.removeAttribute(attr.name);
-      } else if (name === "open" && el.tagName === "DETAILS") {
-        el.setAttribute("open", "");
-      } else if (
-        (name === "data-vbook-main" || name === "data-vbook-toggle-item") &&
-        el.tagName === "LI"
-      ) {
-        if (attr.value !== "true") el.removeAttribute(name);
-      } else if (
-        name === "data-vbook-toggle-body" &&
-        el.tagName === "DIV" &&
-        el.parentElement?.tagName === "DETAILS"
-      ) {
-        if (attr.value !== "true") el.removeAttribute(name);
-      } else if (
-        (name === "start" && el.tagName === "OL") ||
-        (name === "value" && el.tagName === "LI")
-      ) {
-        if (!/^-?\d+$/.test(attr.value)) el.removeAttribute(attr.name);
-      } else if (
-        ![
-          "color",
-          "size",
-          "face",
-          "align",
-          "colspan",
-          "rowspan",
-          "title",
-        ].includes(name)
-      )
-        el.removeAttribute(attr.name);
-    }
-    if (el.tagName === "A") {
-      el.setAttribute("target", "_blank");
-      el.setAttribute("rel", "noopener noreferrer");
-    }
-  }
-  return template.innerHTML;
-}
+"use client";
+import { useWorkspace } from "@/hooks/useWorkspace";
+import { Icon } from "@/components/ui/Icon";
+import Breadcrumbs from "./Breadcrumbs";
+import { FocusIndicator } from "@/components/self-manage/SelfManage";
+export default function Topbar({
+  paperTheme,
+  onTogglePaperTheme,
+}: {
+  paperTheme: "dark" | "light";
+  onTogglePaperTheme: () => void;
+}) {
+  const s = useWorkspace(),
+    isSync = s.view === "github-sync",
+    page = s.view === "workspace" && s.activeNode?.type === "page",
+    overview = s.view === "workspace" && !page;
+  return (
+    <header className={"topbar" + (overview ? " overview-topbar" : "")}>
+      <div className="topbar-left">
+        <button
+          type="button"
+          className="icon-btn mobile-menu-btn"
+          title="Open Sidebar"
+          onClick={() => s.setMobile(true)}
+        >
+          <Icon name="menu" size={16} stroke={2.4} />
+        </button>
+        <Breadcrumbs />
+      </div>
+      <div className="topbar-right">
+        <FocusIndicator />
+        {page && (
+          <button
+            type="button"
+            className="paper-theme-toggle"
+            aria-label={
+              paperTheme === "dark"
+                ? "Switch to light mode"
+                : "Switch to dark mode"
+            }
+            title={
+              paperTheme === "dark"
+                ? "Switch to light mode"
+                : "Switch to dark mode"
+            }
+            aria-pressed={paperTheme === "light"}
+            onClick={onTogglePaperTheme}
+          >
+            <span aria-hidden="true">{paperTheme === "dark" ? "☾" : "☀"}</span>
+            <span>{paperTheme === "dark" ? "Dark" : "Light"}</span>
+          </button>
+        )}
 
-export type ListStyle =
-  | "disc"
-  | "circle"
-  | "square"
-  | "decimal"
-  | "lower-alpha"
-  | "upper-alpha"
-  | "lower-roman"
-  | "upper-roman"
-  | "main"
-  | "toggle"
-  | "indent"
-  | "outdent"
-  | "none";
-
-export function rangeInEditor(editor: HTMLElement): Range | null {
-  const selection = window.getSelection();
-  if (!selection?.rangeCount) return null;
-  const r = selection.getRangeAt(0);
-  return editor.contains(r.startContainer) && editor.contains(r.endContainer)
-    ? r
-    : null;
-}
-
-export function selectionLists(
-  editor: HTMLElement,
-  range: Range,
-): HTMLElement[] {
-  return Array.from(editor.querySelectorAll<HTMLElement>("ul,ol")).filter(
-    (list) => {
-      return (
-        list.contains(range.startContainer) ||
-        list.contains(range.endContainer) ||
-        (!range.collapsed && range.intersectsNode(list))
-      );
-    },
+        <span
+          id="last-saved-label"
+          className={
+            "saved-label" + (s.storageStatus === "Saved" ? " is-saved" : "")
+          }
+        >
+          {s.storageStatus === "Saved" ? "Auto-saved" : s.storageStatus}
+        </span>
+        <div
+          id="mode-toggle-group"
+          className="mode-switch"
+          style={{ display: !isSync && page ? "inline-flex" : "none" }}
+        >
+          <button
+            type="button"
+            id="btn-mode-edit"
+            className={"mode-btn" + (s.mode === "edit" ? " active" : "")}
+            onClick={() => s.setMode("edit")}
+          >
+            <Icon name="edit" size={13} />
+            <span>Edit</span>
+          </button>
+          <button
+            type="button"
+            id="btn-mode-preview"
+            className={"mode-btn" + (s.mode === "preview" ? " active" : "")}
+            onClick={() => s.setMode("preview")}
+          >
+            <Icon name="eye" size={13} />
+            <span>Read View</span>
+          </button>
+        </div>
+        <div
+          id="folder-header-actions"
+          className={"folder-hdr-actions" + (overview ? " open" : "")}
+        >
+          <button
+            type="button"
+            className="hdr-folder-btn"
+            onClick={() => s.openNode(s.activeNodeId, "folder")}
+          >
+            <Icon name="folderPlus" size={13} stroke={2.4} />
+            <span>+ Folder</span>
+          </button>
+          <button
+            type="button"
+            className="hdr-page-btn"
+            onClick={() => s.openNode(s.activeNodeId, "page")}
+          >
+            <Icon name="pagePlus" size={13} stroke={2.4} />
+            <span>+ Page</span>
+          </button>
+        </div>
+        <button
+          type="button"
+          id="topbar-github-sync-btn"
+          className={"topbar-sync-btn" + (isSync ? " active" : "")}
+          title="Sync & Replace JSON on GitHub"
+          onClick={() => s.toggleSync()}
+        >
+          <Icon name="github" size={14} />
+          <span id="topbar-sync-btn-text" className="topbar-sync-label">
+            {isSync ? "Back to Notespace" : "Sync to GitHub"}
+          </span>
+        </button>
+      </div>
+    </header>
   );
 }
